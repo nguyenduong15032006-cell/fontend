@@ -7,6 +7,7 @@ import Header from './components/Header';
 import AudioPlayer from './components/AudioPlayer';
 import LyricsModal from './components/LyricsModal';
 import QueueDrawer from './components/QueueDrawer';
+import SleepTimerModal from './components/SleepTimerModal';
 
 export const metadata: Metadata = {
   title: 'WebNhac - Nền Tảng Nghe Nhạc Trực Tuyến Đỉnh Cao',
@@ -43,6 +44,9 @@ export default function RootLayout({
 
               {/* Ngăn kéo hàng đợi phát nhạc */}
               <QueueDrawer />
+
+              {/* Popup hẹn giờ tắt nhạc */}
+              <SleepTimerModal />
             </div>
           </AudioProvider>
         </AuthProvider>

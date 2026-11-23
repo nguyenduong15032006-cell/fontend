@@ -13,7 +13,8 @@ import {
   ArrowsRightLeftIcon,
   SpeakerWaveIcon,
   SpeakerXMarkIcon,
-  QueueListIcon
+  QueueListIcon,
+  MoonIcon
 } from '@heroicons/react/24/solid';
 import { MicrophoneIcon } from '@heroicons/react/24/outline';
 
@@ -37,6 +38,9 @@ const AudioPlayer = () => {
     showLyrics,
     showQueue,
     queue,
+    sleepTimerOption,
+    sleepTimerSeconds,
+    showSleepTimerModal,
     togglePlay,
     nextSong,
     prevSong,
@@ -46,7 +50,8 @@ const AudioPlayer = () => {
     toggleLoop,
     toggleShuffle,
     setShowLyrics,
-    toggleQueue
+    toggleQueue,
+    toggleSleepTimerModal
   } = useAudio();
 
   if (!currentSong) return null;
@@ -200,14 +205,34 @@ const AudioPlayer = () => {
         {/* Lyrics Toggle */}
         <button
           onClick={() => setShowLyrics(!showLyrics)}
-          title="Lời bài hát"
-          className={`p-1.5 rounded-lg transition ${
+          title="Lời bài hát Karaoke"
+          className={`p-1.5 rounded-lg transition cursor-pointer ${
             showLyrics
-              ? 'text-[#0df580] bg-[#141d27]'
+              ? 'text-[#0df580] bg-[#141d27] ring-1 ring-[#0df580]/40'
               : 'text-[#6b7c93] hover:text-white'
           }`}
         >
           <MicrophoneIcon className="w-4 h-4" />
+        </button>
+
+        {/* Sleep Timer Toggle */}
+        <button
+          onClick={toggleSleepTimerModal}
+          title={
+            sleepTimerOption !== 'off'
+              ? `Hẹn giờ tắt: ${sleepTimerOption === 'end_of_song' ? 'Hết bài' : `${Math.ceil((sleepTimerSeconds || 0) / 60)} phút`}`
+              : 'Hẹn giờ tắt nhạc (Sleep Timer)'
+          }
+          className={`relative p-1.5 rounded-lg transition cursor-pointer flex items-center justify-center ${
+            sleepTimerOption !== 'off' || showSleepTimerModal
+              ? 'text-[#0df580] bg-[#141d27] ring-1 ring-[#0df580]/40'
+              : 'text-[#6b7c93] hover:text-white'
+          }`}
+        >
+          <MoonIcon className="w-4 h-4" />
+          {sleepTimerOption !== 'off' && (
+            <span className="w-1.5 h-1.5 rounded-full bg-[#0df580] absolute -top-0.5 -right-0.5 shadow-sm shadow-[#0df580]" />
+          )}
         </button>
 
         {/* Queue button */}

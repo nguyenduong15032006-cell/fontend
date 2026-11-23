@@ -46,6 +46,9 @@ interface AudioContextType {
   queue: Song[];
   showLyrics: boolean;
   showQueue: boolean;
+  sleepTimerOption: 'off' | '15' | '30' | '45' | '60' | 'end_of_song';
+  sleepTimerSeconds: number | null;
+  showSleepTimerModal: boolean;
   playSong: (song: Song, newQueue?: Song[], startAtSeconds?: number) => void;
   togglePlay: () => void;
   nextSong: () => void;
@@ -58,6 +61,11 @@ interface AudioContextType {
   setShowLyrics: (show: boolean) => void;
   setShowQueue: (show: boolean) => void;
   toggleQueue: () => void;
+  setShowSleepTimerModal: (show: boolean) => void;
+  toggleSleepTimerModal: () => void;
+  setSleepTimer: (option: 'off' | '15' | '30' | '45' | '60' | 'end_of_song') => void;
+  cancelSleepTimer: () => void;
+  addFiveMinutesToSleepTimer: () => void;
   addToQueue: (song: Song) => void;
   playNextInQueue: (song: Song) => void;
   removeFromQueue: (songId: string) => void;
@@ -135,7 +143,49 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   const [showLyrics, setShowLyrics] = useState<boolean>(false);
   const [showQueue, setShowQueue] = useState<boolean>(false);
 
+  // ── Sleep Timer State ────────────────────────────────────────────────────────
+  const [sleepTimerOption, setSleepTimerOption] = useState<'off' | '15' | '30' | '45' | '60' | 'end_of_song'>('off');
+  const [sleepTimerSeconds, setSleepTimerSeconds] = useState<number | null>(null);
+  const [showSleepTimerModal, setShowSleepTimerModal] = useState<boolean>(false);
+  const sleepTimerOptionRef = useRef<'off' | '15' | '30' | '45' | '60' | 'end_of_song'>('off');
+  sleepTimerOptionRef.current = sleepTimerOption;
+  const originalVolumeRef = useRef<number>(0.8);
+
   const toggleQueue = () => setShowQueue(prev => !prev);
+  const toggleSleepTimerModal = () => setShowSleepTimerModal(prev => !prev);
+
+  const setSleepTimer = (option: 'off' | '15' | '30' | '45' | '60' | 'end_of_song') => {
+    setSleepTimerOption(option);
+    sleepTimerOptionRef.current = option;
+    originalVolumeRef.current = volumeRef.current;
+
+    if (option === 'off' || option === 'end_of_song') {
+      setSleepTimerSeconds(null);
+      return;
+    }
+
+    const minutes = Number(option);
+    if (!isNaN(minutes)) {
+      setSleepTimerSeconds(minutes * 60);
+    }
+  };
+
+  const cancelSleepTimer = () => {
+    setSleepTimerOption('off');
+    sleepTimerOptionRef.current = 'off';
+    setSleepTimerSeconds(null);
+    if (originalVolumeRef.current) {
+      changeVolume(originalVolumeRef.current);
+    }
+  };
+
+  const addFiveMinutesToSleepTimer = () => {
+    if (sleepTimerOption === 'end_of_song' || sleepTimerOption === 'off') {
+      setSleepTimer('15');
+      return;
+    }
+    setSleepTimerSeconds(prev => (prev ? prev + 300 : 300));
+  };
 
   const addToQueue = (song: Song) => {
     if (!song) return;
@@ -408,8 +458,59 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
     return () => clearInterval(interval);
   }, []);
 
+  // ── Sleep Timer Countdown Interval ──────────────────────────────────────────
+  useEffect(() => {
+    if (sleepTimerSeconds === null || sleepTimerOption === 'off' || sleepTimerOption === 'end_of_song') {
+      return;
+    }
+
+    if (sleepTimerSeconds <= 0) {
+      if (playbackModeRef.current === 'youtube' && ytPlayerRef.current) {
+        try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+      }
+      if (playbackModeRef.current === 'audio' && audioRef.current) {
+        audioRef.current.pause();
+      }
+      setIsPlaying(false);
+
+      if (originalVolumeRef.current) {
+        changeVolume(originalVolumeRef.current);
+      }
+      setSleepTimerOption('off');
+      sleepTimerOptionRef.current = 'off';
+      setSleepTimerSeconds(null);
+      return;
+    }
+
+    // Smooth fade out during final 15 seconds
+    if (sleepTimerSeconds <= 15 && sleepTimerSeconds > 0) {
+      const targetVolume = (sleepTimerSeconds / 15) * (originalVolumeRef.current || 0.8);
+      changeVolume(Math.max(0.05, targetVolume));
+    }
+
+    const timer = setInterval(() => {
+      setSleepTimerSeconds(prev => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [sleepTimerSeconds, sleepTimerOption]);
+
   // ── 4. Song End Handler ──────────────────────────────────────────────────────
   const handleSongEnded = () => {
+    // If sleep timer is set to stop at the end of this song
+    if (sleepTimerOptionRef.current === 'end_of_song') {
+      if (playbackModeRef.current === 'youtube' && ytPlayerRef.current) {
+        try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+      }
+      if (playbackModeRef.current === 'audio' && audioRef.current) {
+        audioRef.current.pause();
+      }
+      setIsPlaying(false);
+      setSleepTimerOption('off');
+      sleepTimerOptionRef.current = 'off';
+      setSleepTimerSeconds(null);
+      return;
+    }
     if (loopModeRef.current === 'one') {
       if (playbackModeRef.current === 'youtube' && ytPlayerRef.current) {
         try {
@@ -768,6 +869,9 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         queue,
         showLyrics,
         showQueue,
+        sleepTimerOption,
+        sleepTimerSeconds,
+        showSleepTimerModal,
         playSong,
         togglePlay,
         nextSong,
@@ -780,6 +884,11 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         setShowLyrics,
         setShowQueue,
         toggleQueue,
+        setShowSleepTimerModal,
+        toggleSleepTimerModal,
+        setSleepTimer,
+        cancelSleepTimer,
+        addFiveMinutesToSleepTimer,
         addToQueue,
         playNextInQueue,
         removeFromQueue,
