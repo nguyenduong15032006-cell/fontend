@@ -217,17 +217,6 @@ export default function LyricsModal() {
     return index;
   }, [parsedLines, effectiveTime]);
 
-  // Check if music is currently playing instrumental intro
-  const isIntroMusic = useMemo(() => {
-    if (!parsedLines.length) return false;
-    return effectiveTime < parsedLines[0].time;
-  }, [parsedLines, effectiveTime]);
-
-  const introSecondsLeft = useMemo(() => {
-    if (!parsedLines.length || !isIntroMusic) return 0;
-    return Math.max(1, Math.ceil(parsedLines[0].time - effectiveTime));
-  }, [parsedLines, effectiveTime, isIntroMusic]);
-
   // Auto-scroll to keep active line centered
   useEffect(() => {
     if (!showLyrics || viewMode !== 'karaoke' || isUserScrolling) return;
@@ -465,23 +454,6 @@ export default function LyricsModal() {
               ? 'CHẾ ĐỘ KARAOKE ĐỒNG BỘ • NHẤP VÀO DÒNG ĐỂ NHẢY TỚI ĐOẠN ĐÓ'
               : 'TOÀN BỘ LỜI BÀI HÁT • MELODIX AUDIOPHILE'}
           </div>
-
-          {/* Intro Countdown Banner when music is playing instrumental intro */}
-          {viewMode === 'karaoke' && isIntroMusic && (
-            <div className="mb-8 animate-in fade-in zoom-in-95 duration-300">
-              <div className="inline-flex items-center gap-3 px-6 py-3 rounded-2xl bg-[#0df580]/10 border border-[#0df580]/30 text-xs sm:text-sm font-bold text-[#0df580] shadow-xl shadow-[#0df580]/10">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-4 bg-[#0df580] rounded-full animate-eq-1" />
-                  <span className="w-1.5 h-6 bg-[#0df580] rounded-full animate-eq-2" />
-                  <span className="w-1.5 h-4 bg-[#0df580] rounded-full animate-eq-3" />
-                </span>
-                <span>
-                  🎵 Đang dạo nhạc dạo đầu • Lời bắt đầu sau{' '}
-                  <span className="text-white font-mono font-black text-base px-1">{introSecondsLeft}s</span>
-                </span>
-              </div>
-            </div>
-          )}
 
           {/* Render lines */}
           {parsedLines.length > 0 ? (
