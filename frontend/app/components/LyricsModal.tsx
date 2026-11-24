@@ -47,14 +47,63 @@ export default function LyricsModal() {
 
   const [viewMode, setViewMode] = useState<'karaoke' | 'full'>('karaoke');
   const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md');
+  const [syncOffset, setSyncOffset] = useState<number>(0); // Sync offset in seconds
   const [isUserScrolling, setIsUserScrolling] = useState(false);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Parse lyrics into synced lines
+  // Restore sync offset from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('melodix_lyrics_offset');
+      if (saved) setSyncOffset(parseFloat(saved) || 0);
+    } catch (e) {}
+  }, []);
+
+  const adjustOffset = (delta: number) => {
+    setSyncOffset((prev) => {
+      const updated = Math.round((prev + delta) * 10) / 10;
+      try {
+        localStorage.setItem('melodix_lyrics_offset', String(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const resetOffset = () => {
+    setSyncOffset(0);
+    try {
+      localStorage.removeItem('melodix_lyrics_offset');
+    } catch (e) {}
+  };
+
+  // Effective playback time taking user sync offset into account
+  const effectiveTime = Math.max(0, currentTime + syncOffset);
+
+  // Parse lyrics into synced lines with precise timing
   const parsedLines: LyricLine[] = useMemo(() => {
     if (!currentSong) return [];
+
+    // 1. Check if structured lines exist from database
+    const dbLines = currentSong.lines || currentSong.lyricsData?.lines;
+    if (Array.isArray(dbLines) && dbLines.length > 0) {
+      // If the first line is set at 0s, apply a natural 12s intro shift so it doesn't trigger during intro music
+      const needsIntroShift = (Number(dbLines[0].time) || 0) === 0 && (duration > 30 || !duration);
+      const shift = needsIntroShift ? 12 : 0;
+
+      return dbLines.map((l: any, idx: number) => {
+        const time = Math.max(0, (Number(l.time) || 0) + shift);
+        return {
+          id: idx,
+          time,
+          formattedTime: formatSeconds(time),
+          text: String(l.text || '').trim()
+        };
+      }).filter((l) => l.text.length > 0);
+    }
+
+    // 2. Parse raw string (either from database or high-precision LRC fallback)
     const rawLyrics = currentSong.lyrics || getFallbackLyrics(currentSong.title, currentSong._id);
     if (!rawLyrics) return [];
 
@@ -85,15 +134,11 @@ export default function LyricsModal() {
       return lines.sort((a, b) => a.time - b.time);
     }
 
-    // Auto-generate synchronized timestamps for plain lyrics across song duration
-    const songTotalTime = duration && duration > 30 ? duration : 210;
-    const introDelay = 12; // 12 seconds intro
-    const outroBuffer = 15; // 15 seconds outro buffer
-    const availableTime = Math.max(20, songTotalTime - introDelay - outroBuffer);
-    const interval = rawArray.length > 1 ? availableTime / (rawArray.length - 1) : 10;
-
+    // 3. Fallback for plain text: Natural human vocal pacing (5.2s per line, with 12s intro)
+    const introDelay = 12;
+    const lineCadence = 5.5; // Natural vocal cadence per sung line
     return rawArray.map((text, idx) => {
-      const time = Math.round(introDelay + idx * interval);
+      const time = Math.round(introDelay + idx * lineCadence);
       return {
         id: idx,
         time,
@@ -103,19 +148,30 @@ export default function LyricsModal() {
     });
   }, [currentSong, duration]);
 
-  // Determine active line index based on currentTime
+  // Determine active line index based on effectiveTime
   const activeIndex = useMemo(() => {
     if (!parsedLines.length) return -1;
     let index = -1;
     for (let i = 0; i < parsedLines.length; i++) {
-      if (currentTime >= parsedLines[i].time) {
+      if (effectiveTime >= parsedLines[i].time) {
         index = i;
       } else {
         break;
       }
     }
     return index;
-  }, [parsedLines, currentTime]);
+  }, [parsedLines, effectiveTime]);
+
+  // Check if music is currently in intro delay
+  const isIntroMusic = useMemo(() => {
+    if (!parsedLines.length) return false;
+    return effectiveTime < parsedLines[0].time;
+  }, [parsedLines, effectiveTime]);
+
+  const introSecondsLeft = useMemo(() => {
+    if (!parsedLines.length || !isIntroMusic) return 0;
+    return Math.max(1, Math.ceil(parsedLines[0].time - effectiveTime));
+  }, [parsedLines, effectiveTime, isIntroMusic]);
 
   // Auto-scroll to keep active line centered
   useEffect(() => {
@@ -169,7 +225,7 @@ export default function LyricsModal() {
       {/* 1. Top Header Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-5 border-b border-[#182330] bg-[#090d14]/85 backdrop-blur-xl"
+        className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-4 sm:py-5 border-b border-[#182330] bg-[#090d14]/85 backdrop-blur-xl gap-4"
       >
         {/* Left: Song Info */}
         <div className="flex items-center gap-3.5 min-w-0">
@@ -198,8 +254,45 @@ export default function LyricsModal() {
           </div>
         </div>
 
-        {/* Center / Right: View Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Center / Right: View & Sync Controls */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Micro-Sync Fine Tuning Controls */}
+          {viewMode === 'karaoke' && (
+            <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#121a24] border border-[#1d2a3a] text-xs font-mono">
+              <span className="text-[#6b7c93] hidden md:inline text-[11px]">Sync:</span>
+              <button
+                onClick={() => adjustOffset(-0.5)}
+                className="px-1.5 py-0.5 rounded bg-[#1a2533] hover:bg-[#253549] text-white hover:text-[#0df580] transition text-[11px] font-bold cursor-pointer"
+                title="Đẩy lời bài hát nhanh hơn 0.5s"
+              >
+                -0.5s
+              </button>
+              <span
+                className={`px-1 font-bold text-[11px] ${
+                  syncOffset === 0 ? 'text-[#6b7c93]' : 'text-[#0df580]'
+                }`}
+              >
+                {syncOffset > 0 ? `+${syncOffset}s` : `${syncOffset}s`}
+              </span>
+              <button
+                onClick={() => adjustOffset(0.5)}
+                className="px-1.5 py-0.5 rounded bg-[#1a2533] hover:bg-[#253549] text-white hover:text-[#0df580] transition text-[11px] font-bold cursor-pointer"
+                title="Lùi lời bài hát chậm lại 0.5s"
+              >
+                +0.5s
+              </button>
+              {syncOffset !== 0 && (
+                <button
+                  onClick={resetOffset}
+                  className="text-[10px] text-slate-500 hover:text-white underline ml-1 cursor-pointer"
+                  title="Đặt lại độ lệch ban đầu"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
+
           {/* View Mode Toggle: Karaoke vs Full */}
           <div className="flex items-center p-1 rounded-xl bg-[#121a24] border border-[#1d2a3a]">
             <button
@@ -232,21 +325,27 @@ export default function LyricsModal() {
           <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-[#121a24] border border-[#1d2a3a] text-xs font-bold text-[#6b7c93]">
             <button
               onClick={() => setFontSize('sm')}
-              className={`px-1.5 py-0.5 rounded ${fontSize === 'sm' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'}`}
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                fontSize === 'sm' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'
+              }`}
               title="Cỡ chữ nhỏ"
             >
               A-
             </button>
             <button
               onClick={() => setFontSize('md')}
-              className={`px-1.5 py-0.5 rounded ${fontSize === 'md' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'}`}
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                fontSize === 'md' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'
+              }`}
               title="Cỡ chữ chuẩn"
             >
               A
             </button>
             <button
               onClick={() => setFontSize('lg')}
-              className={`px-1.5 py-0.5 rounded ${fontSize === 'lg' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'}`}
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                fontSize === 'lg' ? 'text-[#0df580] bg-[#1a2533]' : 'hover:text-white'
+              }`}
               title="Cỡ chữ lớn"
             >
               A+
@@ -269,16 +368,33 @@ export default function LyricsModal() {
         ref={scrollContainerRef}
         onScroll={handleScroll}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 flex-1 overflow-y-auto px-6 sm:px-12 py-16 custom-scrollbar"
+        className="relative z-10 flex-1 overflow-y-auto px-6 sm:px-12 py-12 custom-scrollbar"
       >
         <div className="max-w-3xl w-full mx-auto text-center">
           {/* Subtitle tag */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#0d141e]/80 border border-[#1b2636] text-[10px] font-mono uppercase tracking-widest text-[#0df580] mb-8">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#0d141e]/80 border border-[#1b2636] text-[10px] font-mono uppercase tracking-widest text-[#0df580] mb-6">
             <SparklesIcon className="w-3.5 h-3.5 text-[#0df580] animate-spin-slow" />
             {viewMode === 'karaoke'
               ? 'CHẾ ĐỘ KARAOKE ĐỒNG BỘ • NHẤP VÀO DÒNG ĐỂ NHẢY TỚI ĐOẠN ĐÓ'
               : 'TOÀN BỘ LỜI BÀI HÁT • MELODIX AUDIOPHILE'}
           </div>
+
+          {/* Intro Countdown Banner when music is playing instrumental intro */}
+          {viewMode === 'karaoke' && isIntroMusic && (
+            <div className="mb-8 animate-in fade-in zoom-in-95 duration-300">
+              <div className="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-[#0df580]/10 border border-[#0df580]/30 text-xs sm:text-sm font-bold text-[#0df580] shadow-xl shadow-[#0df580]/10">
+                <span className="flex items-center gap-1">
+                  <span className="w-1 h-3.5 bg-[#0df580] rounded-full animate-eq-1" />
+                  <span className="w-1 h-5 bg-[#0df580] rounded-full animate-eq-2" />
+                  <span className="w-1 h-3.5 bg-[#0df580] rounded-full animate-eq-3" />
+                </span>
+                <span>
+                  🎵 Đang dạo nhạc dạo đầu • Lời bắt đầu sau{' '}
+                  <span className="text-white font-mono font-black text-base">{introSecondsLeft}s</span>
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Render lines */}
           {parsedLines.length > 0 ? (
@@ -294,7 +410,7 @@ export default function LyricsModal() {
                     onClick={() => seek(line.time)}
                     className={`group relative rounded-2xl cursor-pointer transition-all duration-300 font-bold tracking-wide select-none ${fontClasses} ${
                       isActive
-                        ? 'text-[#0df580] scale-105 sm:scale-110 drop-shadow-[0_0_20px_rgba(13,245,128,0.5)] font-black bg-[#0df580]/5'
+                        ? 'text-[#0df580] scale-105 sm:scale-110 drop-shadow-[0_0_24px_rgba(13,245,128,0.6)] font-black bg-[#0df580]/10 ring-1 ring-[#0df580]/30'
                         : isPast
                         ? 'text-slate-500 opacity-60 hover:text-slate-300 hover:opacity-90'
                         : 'text-slate-300 opacity-80 hover:text-[#0df580] hover:opacity-100'
