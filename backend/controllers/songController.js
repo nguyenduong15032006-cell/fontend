@@ -128,6 +128,7 @@ const getSongById = async (req, res) => {
     if (lyricDoc) {
       formatted.lyrics = lyricDoc.content || (lyricDoc.lines ? lyricDoc.lines.map(l => l.text).join('\n') : '');
       formatted.lyricsData = lyricDoc;
+      formatted.lines = lyricDoc.lines && lyricDoc.lines.length > 0 ? lyricDoc.lines : undefined;
     } else {
       formatted.lyrics = '';
     }
@@ -281,14 +282,38 @@ const updateSong = async (req, res) => {
 
     // Cập nhật lời bài hát
     if (lyrics !== undefined) {
+      const parsedLines = [];
+      const rawLines = String(lyrics).split('\n').map(l => l.trim()).filter(Boolean);
+      rawLines.forEach((line) => {
+        const match = line.match(/^\[(\d{2}):(\d{2}(?:\.\d+)?)\](.*)$/);
+        if (match) {
+          const mins = parseInt(match[1], 10);
+          const secs = parseFloat(match[2]);
+          const text = match[3].trim();
+          if (text) {
+            parsedLines.push({ time: mins * 60 + secs, text });
+          }
+        }
+      });
+
       await lyricsModel.findOneAndUpdate(
         { songId: req.params.id },
-        { $set: { content: lyrics } },
-        { upsert: true }
+        { 
+          $set: { 
+            content: lyrics,
+            lines: parsedLines,
+            synced: parsedLines.length > 0
+          } 
+        },
+        { upsert: true, new: true }
       );
     }
 
-    res.json(formatSong(updated));
+    const formattedResponse = formatSong(updated);
+    if (lyrics !== undefined) {
+      formattedResponse.lyrics = lyrics;
+    }
+    res.json(formattedResponse);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

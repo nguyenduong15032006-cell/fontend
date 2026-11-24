@@ -718,15 +718,19 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
       fetch(`${apiUrl}/songs/${song._id}`)
         .then(res => res.json())
         .then(data => {
-          if (data && (data.lyrics || data.lyricsData || data.lines)) {
+          if (data) {
+            const serverLyrics = typeof data.lyrics === 'string' && data.lyrics.trim().length > 0 ? data.lyrics : null;
+            const serverLines = data.lines || data.lyricsData?.lines;
             setCurrentSong(prev => {
               if (!prev || prev._id !== song._id) return prev;
-              return {
+              const updated = {
                 ...prev,
-                lyrics: data.lyrics || prev.lyrics,
-                lines: data.lyricsData?.lines || data.lines || prev.lines,
+                lyrics: serverLyrics || prev.lyrics,
+                lines: serverLines || prev.lines,
                 lyricsData: data.lyricsData || prev.lyricsData
               };
+              currentSongRef.current = updated;
+              return updated;
             });
           }
         })
