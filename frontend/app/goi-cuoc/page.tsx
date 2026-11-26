@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
+import PaymentQRModal, { PlanItem } from '../components/PaymentQRModal';
 import {
   SparklesIcon,
   CheckCircleIcon,
@@ -13,12 +14,14 @@ import {
 } from '@heroicons/react/24/solid';
 
 export default function SubscriptionPricingPage() {
-  const { user, token, isAuthenticated } = useAuth();
+  const { user, token, isAuthenticated, isVip } = useAuth();
   const [plans, setPlans] = useState<any[]>([]);
   const [mySub, setMySub] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [upgrading, setUpgrading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [selectedPlan, setSelectedPlan] = useState<PlanItem | null>(null);
+  const [showQRModal, setShowQRModal] = useState(false);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -50,42 +53,13 @@ export default function SubscriptionPricingPage() {
     fetchData();
   }, [token]);
 
-  const handleUpgrade = async (planId: string) => {
+  const handleOpenPayment = (planItem: PlanItem) => {
     if (!isAuthenticated) {
       alert('Vui lòng đăng nhập trước khi nâng cấp gói!');
       return;
     }
-
-    setUpgrading(true);
-    setSuccessMessage('');
-    try {
-      const months = planId === 'premium_year' ? 12 : 1;
-      const res = await fetch(`${apiUrl}/subscriptions/upgrade`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          plan: 'premium',
-          months,
-          provider: 'demo_wallet'
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setSuccessMessage(`Chúc mừng! Bạn đã nâng cấp gói ${data.subscription.plan.toUpperCase()} thành công!`);
-        fetchData();
-      } else {
-        const err = await res.json();
-        alert(err.message || 'Lỗi khi nâng cấp gói');
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setUpgrading(false);
-    }
+    setSelectedPlan(planItem);
+    setShowQRModal(true);
   };
 
   return (
@@ -172,12 +146,11 @@ export default function SubscriptionPricingPage() {
                   </button>
                 ) : (
                   <button
-                    onClick={() => handleUpgrade(p.id)}
-                    disabled={upgrading}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-500/25 disabled:opacity-50 flex items-center justify-center gap-2"
+                    onClick={() => handleOpenPayment(p)}
+                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <BoltIcon className="w-4 h-4" />
-                    {upgrading ? 'Đang kích hoạt...' : isCurrent ? 'Gia Hạn Gói Này' : 'Nâng Cấp Ngay'}
+                    {isCurrent ? 'Gia Hạn Gói Này' : 'Nâng Cấp Ngay'}
                   </button>
                 )}
               </div>
@@ -223,6 +196,14 @@ export default function SubscriptionPricingPage() {
           </table>
         </div>
       </div>
+
+      {/* Payment QR Modal */}
+      <PaymentQRModal
+        isOpen={showQRModal}
+        onClose={() => setShowQRModal(false)}
+        plan={selectedPlan}
+        onSuccess={fetchData}
+      />
     </div>
   );
 }

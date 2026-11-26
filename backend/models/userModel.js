@@ -6,7 +6,9 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true },
   avatar: { type: String, default: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80' },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  role: { type: String, default: 'user' },
+  isPremium: { type: Boolean, default: false },
+  premiumExpiresAt: { type: Date },
   status: { type: String, default: 'active' },
   createdAt: { type: Date, default: Date.now }
 }, {

@@ -11,14 +11,17 @@ import {
   ArrowRightOnRectangleIcon,
   UserCircleIcon,
   IdentificationIcon,
-  ShieldCheckIcon
+  ShieldCheckIcon,
+  MicrophoneIcon as MicrophoneOutlineIcon
 } from '@heroicons/react/24/outline';
-import { BoltIcon } from '@heroicons/react/24/solid';
+import { BoltIcon, MicrophoneIcon, SparklesIcon } from '@heroicons/react/24/solid';
 
 const Header = () => {
   const router = useRouter();
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated, isVip } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'songs' | 'albums' | 'podcasts'>('all');
   const [searchSongs, setSearchSongs] = useState<any[]>([]);
   const [searchAlbums, setSearchAlbums] = useState<any[]>([]);
@@ -142,6 +145,66 @@ const Header = () => {
     searchInputRef.current?.focus();
   };
 
+  const toggleVoiceSearch = () => {
+    if (typeof window === 'undefined') return;
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      alert('Trình duyệt của bạn chưa hỗ trợ tìm kiếm bằng giọng nói. Vui lòng sử dụng Chrome hoặc Edge để trải nghiệm tính năng này!');
+      return;
+    }
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch (e) {}
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = 'vi-VN';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setShowSearchResults(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        const transcript = Array.from(event.results)
+          .map((result: any) => result[0].transcript)
+          .join('');
+        if (transcript) {
+          setSearchTerm(transcript);
+          setShowSearchResults(true);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('Speech recognition error:', event.error);
+        setIsListening(false);
+        if (event.error === 'not-allowed') {
+          alert('Vui lòng cho phép quyền Micro trong cài đặt trình duyệt để tìm kiếm bằng giọng nói!');
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.start();
+    } catch (err) {
+      console.error('Failed to start speech recognition:', err);
+      setIsListening(false);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-20 bg-[#090d11]/80 backdrop-blur-xl border-b border-[#17202b] px-8 py-3.5 flex items-center justify-between gap-4">
       {/* Search Bar + Filter Pills */}
@@ -159,9 +222,29 @@ const Header = () => {
             }}
             onFocus={() => setShowSearchResults(true)}
             aria-label="Tìm bài hát, nghệ sĩ hoặc album"
-            placeholder="Tìm bài hát, nghệ sĩ, album..."
-            className="w-full pl-10 pr-4 py-2 bg-[#101720] border border-[#1b2533] rounded-full text-xs text-white placeholder-[#55657a] focus:outline-none focus:border-[#0df580] focus:ring-1 focus:ring-[#0df580] transition"
+            placeholder={isListening ? '🎤 Đang lắng nghe... Hãy nói tên bài hát!' : 'Tìm bài hát, nghệ sĩ, album...'}
+            className={`w-full pl-10 pr-10 py-2 bg-[#101720] border rounded-full text-xs text-white placeholder-[#55657a] focus:outline-none transition ${
+              isListening
+                ? 'border-red-500 ring-2 ring-red-500/30 placeholder-red-400 bg-red-950/20'
+                : 'border-[#1b2533] focus:border-[#0df580] focus:ring-1 focus:ring-[#0df580]'
+            }`}
           />
+          {/* Voice Search Button */}
+          <button
+            type="button"
+            onClick={toggleVoiceSearch}
+            title={isListening ? 'Dừng lắng nghe' : 'Tìm kiếm bằng giọng nói'}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-[#7d8f9f] hover:text-[#0df580] hover:bg-[#182330] transition cursor-pointer"
+          >
+            {isListening ? (
+              <span className="relative flex items-center justify-center">
+                <span className="absolute -inset-1 rounded-full bg-red-500/40 animate-ping" />
+                <MicrophoneIcon className="w-4 h-4 text-red-500 relative z-10" />
+              </span>
+            ) : (
+              <MicrophoneOutlineIcon className="w-4 h-4" />
+            )}
+          </button>
         </form>
         {showSearchResults && (
           <div
@@ -169,6 +252,13 @@ const Header = () => {
             aria-label="Kết quả tìm kiếm"
             className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(70vh,28rem)] overflow-y-auto rounded-2xl border border-[#1d2938] bg-[#101720] p-2 shadow-2xl"
           >
+            {/* Active Voice Search Banner */}
+            {isListening && (
+              <div className="flex items-center gap-2.5 px-4 py-2.5 bg-red-500/10 border-b border-red-500/20 text-xs font-bold text-red-400 rounded-xl mb-2 animate-pulse">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0" />
+                <span>Đang lắng nghe tiếng Việt... Hãy nói: &quot;Sơn Tùng&quot;, &quot;Lạc Trôi&quot;, &quot;Ánh Đèn&quot;...</span>
+              </div>
+            )}
             {activeFilter === 'podcasts' ? (
               <p className="px-3 py-4 text-xs text-[#6b7c93]">
                 Tính năng tìm kiếm podcast chưa được hỗ trợ.
@@ -324,14 +414,24 @@ const Header = () => {
 
       {/* Right Controls: NÂNG CẤP VIP + Bell + User Pill */}
       <div className="flex items-center gap-3.5">
-        {/* NÂNG CẤP VIP Button (Exact match from screenshot) */}
-        <Link
-          href="/goi-cuoc"
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0df580] hover:bg-[#38f895] text-[#080c10] text-[11px] font-black uppercase tracking-wider transition shadow-lg shadow-[#0df580]/20"
-        >
-          <BoltIcon className="w-3.5 h-3.5" />
-          NÂNG CẤP VIP
-        </Link>
+        {/* NÂNG CẤP VIP Button (VIP badge if subscribed, Upgrade button if normal) */}
+        {isVip ? (
+          <Link
+            href="/goi-cuoc"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:brightness-110 text-slate-950 text-[11px] font-black uppercase tracking-wider transition shadow-lg shadow-amber-500/25 border border-amber-300/40"
+          >
+            <SparklesIcon className="w-3.5 h-3.5 text-amber-950 animate-pulse" />
+            👑 HỘI VIÊN VIP
+          </Link>
+        ) : (
+          <Link
+            href="/goi-cuoc"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0df580] hover:bg-[#38f895] text-[#080c10] text-[11px] font-black uppercase tracking-wider transition shadow-lg shadow-[#0df580]/20"
+          >
+            <BoltIcon className="w-3.5 h-3.5" />
+            NÂNG CẤP VIP
+          </Link>
+        )}
 
         {/* Notification Bell */}
         <div className="relative">
@@ -381,35 +481,50 @@ const Header = () => {
                 setShowDropdown((isOpen) => !isOpen);
                 setShowNotifications(false);
               }}
-              className="flex items-center gap-2.5 p-1 pl-3 pr-1.5 rounded-full bg-[#101720] hover:bg-[#151f2b] border border-[#1b2533] transition"
+              className={`flex items-center gap-2.5 p-1 pl-3 pr-1.5 rounded-full bg-[#101720] hover:bg-[#151f2b] transition border ${
+                isVip ? 'border-amber-400/50 shadow-md shadow-amber-500/20' : 'border-[#1b2533]'
+              }`}
             >
               <div className="text-left hidden md:block">
                 <div className="flex items-center gap-1">
                   <span className="text-xs font-bold text-white truncate max-w-[100px]">
                     {user.name || 'Minh Nguyễn'}
                   </span>
-                  <span className="px-1 py-0.2 text-[9px] font-black uppercase bg-[#8b5cf6] text-white rounded">
-                    PRO
-                  </span>
+                  {isVip ? (
+                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 rounded shadow-sm">
+                      👑 VIP
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-[#1e293b] text-[#94a3b8] rounded border border-slate-700">
+                      FREE
+                    </span>
+                  )}
                 </div>
-                <p className="text-[9px] text-[#0df580] font-semibold -mt-0.5">
-                  Thành viên VIP
+                <p className={`text-[9px] font-semibold -mt-0.5 ${isVip ? 'text-amber-400' : 'text-[#6b7c93]'}`}>
+                  {isVip ? '👑 Thành viên VIP' : 'Tài khoản thường'}
                 </p>
               </div>
 
               <img
                 src={avatarSrc}
                 alt={user.name}
-                className="w-7 h-7 rounded-full object-cover ring-2 ring-[#0df580]/40"
+                className={`w-7 h-7 rounded-full object-cover ring-2 ${
+                  isVip ? 'ring-amber-400 shadow-md shadow-amber-400/40' : 'ring-[#0df580]/40'
+                }`}
               />
             </button>
 
             {/* Dropdown Menu */}
             {showDropdown && (
-              <div className="absolute right-0 mt-2 w-48 bg-[#101720] border border-[#1d2938] rounded-2xl shadow-2xl py-1 z-50 animate-in fade-in">
+              <div className="absolute right-0 mt-2 w-52 bg-[#101720] border border-[#1d2938] rounded-2xl shadow-2xl py-1 z-50 animate-in fade-in">
                 <div className="px-4 py-2 border-b border-[#1d2938]">
                   <p className="text-[10px] text-[#6b7c93]">Đăng nhập với</p>
                   <p className="text-xs font-bold text-white truncate">{user.email}</p>
+                  {isVip && (
+                    <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full w-fit">
+                      <span>👑 Gói VIP Hoàng Gia</span>
+                    </div>
+                  )}
                 </div>
 
                 <Link

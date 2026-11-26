@@ -7,9 +7,11 @@ export interface User {
   name: string;
   username?: string;
   email: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'admin' | 'vip' | string;
   avatar?: string;
   favorites?: string[];
+  isPremium?: boolean;
+  premiumExpiresAt?: string;
 }
 
 interface AuthContextType {
@@ -21,7 +23,11 @@ interface AuthContextType {
   updateFavorites: (favorites: string[]) => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isVip: boolean;
+  isPremium: boolean;
+  premiumExpiresAt?: string;
   checkAuth: () => Promise<void>;
+  upgradeToVip: (plan?: string, months?: number) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -57,6 +63,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             username: profile.username,
             email: profile.email,
             role: profile.role,
+            isPremium: Boolean(profile.isPremium || profile.role === 'vip'),
+            premiumExpiresAt: profile.premiumExpiresAt,
             avatar: profile.avatar,
             favorites: profile.favorites?.map((f: any) => typeof f === 'object' ? f._id : f) || []
           };
@@ -111,6 +119,47 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const isVip = Boolean(user?.isPremium || user?.role === 'vip' || user?.role === 'admin');
+
+  const upgradeToVip = async (plan = 'premium', months = 1): Promise<boolean> => {
+    const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+    if (!activeToken) return false;
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const res = await fetch(`${apiUrl}/subscriptions/upgrade`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeToken}`
+        },
+        body: JSON.stringify({
+          plan,
+          months,
+          provider: 'vietqr_momo'
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const updatedUser: User = {
+          ...(user || (JSON.parse(localStorage.getItem('user') || '{}'))),
+          isPremium: true,
+          role: user?.role === 'admin' ? 'admin' : 'vip'
+        };
+        setUser(updatedUser);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+        }
+        return true;
+      }
+      return false;
+    } catch (e) {
+      console.error('Upgrade VIP error:', e);
+      return false;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -122,7 +171,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         updateFavorites,
         isAuthenticated: !!user,
         isAdmin: user?.role === 'admin',
-        checkAuth
+        isVip,
+        isPremium: isVip,
+        premiumExpiresAt: user?.premiumExpiresAt,
+        checkAuth,
+        upgradeToVip
       }}
     >
       {children}

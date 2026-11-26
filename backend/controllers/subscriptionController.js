@@ -1,4 +1,5 @@
 const subscriptionModel = require('../models/subscriptionModel');
+const userModel = require('../models/userModel');
 
 // Danh sách các gói thành viên
 const getPlans = async (req, res) => {
@@ -107,10 +108,24 @@ const upgradeSubscription = async (req, res) => {
 
     const saved = await newSub.save();
 
+    // Cập nhật trạng thái người dùng thành VIP
+    const updatedUser = await userModel.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          isPremium: true,
+          premiumExpiresAt: endDate,
+          role: req.user.role === 'admin' ? 'admin' : 'vip'
+        }
+      },
+      { new: true }
+    );
+
     res.status(201).json({
       message: 'Nâng cấp gói thành công!',
       subscription: saved,
-      isPremium: true
+      isPremium: true,
+      user: updatedUser
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -166,6 +166,8 @@ const getProfile = async (req, res) => {
       username: user.username,
       email: user.email,
       role: user.role,
+      isPremium: Boolean(user.isPremium || user.role === 'vip'),
+      premiumExpiresAt: user.premiumExpiresAt,
       avatar: user.avatar,
       favorites,
       history
