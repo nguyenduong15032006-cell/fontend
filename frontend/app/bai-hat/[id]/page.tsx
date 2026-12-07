@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PlayIcon, PauseIcon, ChatBubbleLeftRightIcon, MusicalNoteIcon, QueueListIcon, CheckIcon } from '@heroicons/react/24/solid';
 import { PlusCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import FavoriteSongButton from '../../components/FavoriteSongButton';
+import ShareButton from '../../components/ShareButton';
 import SongRow from '../../components/SongRow';
 
 export default function SongDetailPage() {
@@ -241,6 +242,14 @@ export default function SongDetailPage() {
               <QueueListIcon className="w-4 h-4 text-emerald-400" />
               + Thêm Vào Playlist
             </button>
+
+            <ShareButton
+              url={`/bai-hat/${song._id}`}
+              label="Chia sẻ"
+              title="Chia sẻ bài hát này"
+              className="px-5 py-3 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-[#0df580] transition border border-slate-700 hover:border-[#0df580]/40 text-xs font-bold flex items-center gap-2 cursor-pointer"
+              iconClassName="w-4 h-4"
+            />
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useAudio } from '../context/AudioContext';
 import FavoriteSongButton from './FavoriteSongButton';
+import ShareButton from './ShareButton';
 import {
   PlayIcon,
   PauseIcon,
@@ -14,7 +15,8 @@ import {
   SpeakerWaveIcon,
   SpeakerXMarkIcon,
   QueueListIcon,
-  MoonIcon
+  MoonIcon,
+  ArrowsPointingOutIcon
 } from '@heroicons/react/24/solid';
 import { MicrophoneIcon } from '@heroicons/react/24/outline';
 
@@ -41,6 +43,7 @@ const AudioPlayer = () => {
     sleepTimerOption,
     sleepTimerSeconds,
     showSleepTimerModal,
+    showFullscreen,
     togglePlay,
     nextSong,
     prevSong,
@@ -51,7 +54,8 @@ const AudioPlayer = () => {
     toggleShuffle,
     setShowLyrics,
     toggleQueue,
-    toggleSleepTimerModal
+    toggleSleepTimerModal,
+    toggleFullscreen
   } = useAudio();
 
   if (!currentSong) return null;
@@ -97,6 +101,13 @@ const AudioPlayer = () => {
           className="p-1 text-[#6b7c93] transition hover:text-[#0df580]"
           iconClassName="w-4 h-4"
           activeClassName="text-[#0df580]"
+        />
+
+        <ShareButton
+          url={`/bai-hat/${currentSong._id}`}
+          title="Sao chép liên kết bài hát"
+          className="hidden sm:inline-flex p-1 text-[#6b7c93] transition hover:text-[#0df580] cursor-pointer"
+          iconClassName="w-4 h-4"
         />
       </div>
 
@@ -205,7 +216,7 @@ const AudioPlayer = () => {
         {/* Lyrics Toggle */}
         <button
           onClick={() => setShowLyrics(!showLyrics)}
-          title="Lời bài hát Karaoke"
+          title="Lời bài hát Karaoke (Phím L)"
           className={`p-1.5 rounded-lg transition cursor-pointer ${
             showLyrics
               ? 'text-[#0df580] bg-[#141d27] ring-1 ring-[#0df580]/40'
@@ -257,7 +268,8 @@ const AudioPlayer = () => {
         <div className="flex items-center gap-2 group">
           <button
             onClick={toggleMute}
-            className="text-[#6b7c93] hover:text-white transition"
+            title="Bật / Tắt tiếng (Phím M)"
+            className="text-[#6b7c93] hover:text-white transition cursor-pointer"
           >
             {isMuted || volume === 0 ? (
               <SpeakerXMarkIcon className="w-4 h-4 text-red-400" />
@@ -275,6 +287,21 @@ const AudioPlayer = () => {
             className="w-16 h-1 bg-[#1c2633] rounded-lg appearance-none cursor-pointer"
           />
         </div>
+
+        {/* Fullscreen Immersive Player Toggle */}
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title="Trình phát toàn màn hình (Phím F)"
+          aria-label="Mở trình phát toàn màn hình"
+          className={`p-1.5 rounded-lg transition cursor-pointer ${
+            showFullscreen
+              ? 'text-[#0df580] bg-[#141d27] ring-1 ring-[#0df580]/40'
+              : 'text-[#6b7c93] hover:text-[#0df580]'
+          }`}
+        >
+          <ArrowsPointingOutIcon className="w-4 h-4" />
+        </button>
       </div>
     </div>
   );

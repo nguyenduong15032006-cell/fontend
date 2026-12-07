@@ -6,6 +6,7 @@ import { useAudio, Song } from '../context/AudioContext';
 import { PlayIcon, PauseIcon } from '@heroicons/react/24/solid';
 import { QueueListIcon, CheckIcon } from '@heroicons/react/24/outline';
 import FavoriteSongButton from './FavoriteSongButton';
+import ShareButton from './ShareButton';
 
 interface SongRowProps {
   song: Song;
@@ -109,8 +110,15 @@ const SongRow: React.FC<SongRowProps> = ({ song, index, queue }) => {
         {formatNumber(song.listens)} lượt nghe
       </div>
 
-      {/* Cột phải: Thêm vào hàng đợi & Yêu thích & Thời lượng */}
+      {/* Cột phải: Chia sẻ, Thêm vào hàng đợi & Yêu thích & Thời lượng */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <ShareButton
+          url={`/bai-hat/${song._id}`}
+          title="Sao chép liên kết bài hát"
+          className="p-1 rounded-lg text-slate-400 opacity-0 group-hover:opacity-100 hover:text-[#0df580] hover:bg-slate-700/50 transition cursor-pointer"
+          iconClassName="w-4 h-4"
+        />
+
         <button
           type="button"
           onClick={handleAddToQueue}

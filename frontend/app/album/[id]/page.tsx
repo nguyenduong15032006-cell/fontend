@@ -14,6 +14,7 @@ import {
   EllipsisHorizontalIcon
 } from '@heroicons/react/24/solid';
 import { HeartIcon as HeartOutline } from '@heroicons/react/24/outline';
+import ShareButton from '../../components/ShareButton';
 
 const formatTime = (seconds: number) => {
   if (!seconds || isNaN(seconds) || seconds < 0) return '03:15';
@@ -226,6 +227,12 @@ export default function AlbumDetailPage() {
               >
                 {isLiked ? <HeartIcon className="h-5 w-5" /> : <HeartOutline className="h-5 w-5" />}
               </button>
+              <ShareButton
+                url={`/album/${id}`}
+                title="Chia sẻ album"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-[#0df580]/40 hover:bg-[#0df580]/10 hover:text-[#0df580] cursor-pointer"
+                iconClassName="h-5 w-5"
+              />
               <Link
                 href="/album"
                 className="ml-1 rounded-full px-3 py-2 text-xs font-bold text-slate-400 transition hover:text-white sm:ml-auto"

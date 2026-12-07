@@ -83,7 +83,7 @@ export default function QueueDrawer() {
   return (
     <aside
       aria-label="Hàng đợi phát nhạc"
-      className="fixed top-[72px] bottom-auto right-3 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-[350px] h-[510px] max-h-[calc(100vh-160px)] bg-[#0a0f16]/95 backdrop-blur-2xl border border-[#1b2636] rounded-2xl shadow-2xl shadow-black/90 z-50 flex flex-col overflow-hidden select-none animate-in fade-in slide-in-from-bottom-3 duration-200"
+      className="fixed top-[72px] bottom-auto right-3 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-[350px] h-[510px] max-h-[calc(100vh-160px)] bg-[#0a0f16]/95 backdrop-blur-2xl border border-[#1b2636] rounded-2xl shadow-2xl shadow-black/90 z-[65] flex flex-col overflow-hidden select-none animate-in fade-in slide-in-from-bottom-3 duration-200"
     >
       {/* 1. Header — Compact Single Row */}
       <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#141e2b] bg-[#0c1219]">

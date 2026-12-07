@@ -89,3 +89,47 @@ input[type='range'] {
 .animate-eq-3 {
   animation: eqBar 0.85s ease-in-out 0.4s infinite;
 }
+
+/* Vinyl spin for Fullscreen Immersive Player */
+@keyframes vinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-vinyl-spin {
+  animation: vinylSpin 22s linear infinite;
+}
+
+/* Beat equalizer wave bars */
+@keyframes beatWave {
+  0%, 100% {
+    transform: scaleY(0.22);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-beat-wave {
+  transform-origin: bottom;
+  animation: beatWave var(--beat-duration, 0.7s) ease-in-out var(--beat-delay, 0s) infinite;
+}
+
+@keyframes ambientDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -4%, 0) scale(1.08);
+  }
+}
+
+.animate-ambient-drift {
+  animation: ambientDrift 12s ease-in-out infinite;
+}

@@ -48,6 +48,7 @@ interface AudioContextType {
   queue: Song[];
   showLyrics: boolean;
   showQueue: boolean;
+  showFullscreen: boolean;
   sleepTimerOption: 'off' | '15' | '30' | '45' | '60' | 'end_of_song';
   sleepTimerSeconds: number | null;
   showSleepTimerModal: boolean;
@@ -63,6 +64,8 @@ interface AudioContextType {
   setShowLyrics: (show: boolean) => void;
   setShowQueue: (show: boolean) => void;
   toggleQueue: () => void;
+  setShowFullscreen: (show: boolean) => void;
+  toggleFullscreen: () => void;
   setShowSleepTimerModal: (show: boolean) => void;
   toggleSleepTimerModal: () => void;
   setSleepTimer: (option: 'off' | '15' | '30' | '45' | '60' | 'end_of_song') => void;
@@ -275,6 +278,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   const [queue, setQueue] = useState<Song[]>([]);
   const [showLyrics, setShowLyrics] = useState<boolean>(false);
   const [showQueue, setShowQueue] = useState<boolean>(false);
+  const [showFullscreen, setShowFullscreen] = useState<boolean>(false);
 
   // ── Sleep Timer State ────────────────────────────────────────────────────────
   const [sleepTimerOption, setSleepTimerOption] = useState<'off' | '15' | '30' | '45' | '60' | 'end_of_song'>('off');
@@ -285,6 +289,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   const originalVolumeRef = useRef<number>(0.8);
 
   const toggleQueue = () => setShowQueue(prev => !prev);
+  const toggleFullscreen = () => setShowFullscreen(prev => !prev);
   const toggleSleepTimerModal = () => setShowSleepTimerModal(prev => !prev);
 
   const setSleepTimer = (option: 'off' | '15' | '30' | '45' | '60' | 'end_of_song') => {
@@ -429,6 +434,14 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   volumeRef.current = volume;
   const isMutedRef = useRef<boolean>(false);
   isMutedRef.current = isMuted;
+  const showLyricsRef = useRef<boolean>(false);
+  showLyricsRef.current = showLyrics;
+  const showQueueRef = useRef<boolean>(false);
+  showQueueRef.current = showQueue;
+  const showFullscreenRef = useRef<boolean>(false);
+  showFullscreenRef.current = showFullscreen;
+  const showSleepTimerModalRef = useRef<boolean>(false);
+  showSleepTimerModalRef.current = showSleepTimerModal;
 
   // ── 1. Init HTML5 Audio Element ──────────────────────────────────────────────
   useEffect(() => {
@@ -838,7 +851,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
 
     if (playbackModeRef.current === 'youtube' && ytPlayerRef.current) {
       try {
-        if (isPlaying) {
+        if (isPlayingRef.current) {
           ytPlayerRef.current.pauseVideo();
           setIsPlaying(false);
         } else {
@@ -850,7 +863,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
     }
 
     if (playbackModeRef.current === 'audio' && audioRef.current) {
-      if (isPlaying) {
+      if (isPlayingRef.current) {
         audioRef.current.pause();
         setIsPlaying(false);
       } else {
@@ -957,7 +970,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const toggleMute = () => {
-    const nextMuted = !isMuted;
+    const nextMuted = !isMutedRef.current;
     setIsMuted(nextMuted);
     isMutedRef.current = nextMuted;
 
@@ -976,6 +989,89 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
       audioRef.current.volume = nextMuted ? 0 : volumeRef.current;
     }
   };
+
+  // ── 12. Global Keyboard Shortcuts ────────────────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      if (event.key === 'Escape') {
+        if (showSleepTimerModalRef.current) {
+          setShowSleepTimerModal(false);
+          return;
+        }
+        if (showLyricsRef.current) {
+          setShowLyrics(false);
+          return;
+        }
+        if (showQueueRef.current) {
+          setShowQueue(false);
+          return;
+        }
+        if (showFullscreenRef.current) {
+          setShowFullscreen(false);
+        }
+        return;
+      }
+
+      if (!currentSongRef.current) return;
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        togglePlay();
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const nextTime = Math.max(0, currentTimeRef.current - 5);
+        seek(nextTime);
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        const maxTime = durationRef.current > 0 ? durationRef.current : currentTimeRef.current + 5;
+        const nextTime = Math.min(maxTime, currentTimeRef.current + 5);
+        seek(nextTime);
+        return;
+      }
+
+      const lowerKey = event.key.toLowerCase();
+      if (lowerKey === 'm') {
+        event.preventDefault();
+        toggleMute();
+        return;
+      }
+
+      if (lowerKey === 'l') {
+        event.preventDefault();
+        setShowLyrics(!showLyricsRef.current);
+        return;
+      }
+
+      if (lowerKey === 'f') {
+        event.preventDefault();
+        setShowFullscreen(!showFullscreenRef.current);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // ── 11. Loop & Shuffle ───────────────────────────────────────────────────────
   const toggleLoop = () => {
@@ -1014,6 +1110,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         queue,
         showLyrics,
         showQueue,
+        showFullscreen,
         sleepTimerOption,
         sleepTimerSeconds,
         showSleepTimerModal,
@@ -1029,6 +1126,8 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         setShowLyrics,
         setShowQueue,
         toggleQueue,
+        setShowFullscreen,
+        toggleFullscreen,
         setShowSleepTimerModal,
         toggleSleepTimerModal,
         setSleepTimer,

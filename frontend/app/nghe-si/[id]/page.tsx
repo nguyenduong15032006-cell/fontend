@@ -9,11 +9,11 @@ import {
   PauseIcon,
   CheckBadgeIcon,
   CheckIcon,
-  ShareIcon,
   EllipsisHorizontalIcon,
   ArrowRightIcon,
 } from '@heroicons/react/24/solid';
 import FavoriteSongButton from '../../components/FavoriteSongButton';
+import ShareButton from '../../components/ShareButton';
 
 // ─── Static fallback data per artist (used when backend is offline) ───────────
 const ARTIST_FALLBACKS: Record<string, any> = {
@@ -438,9 +438,12 @@ export default function ArtistDetailPage() {
                   )}
                 </button>
 
-                <button className="p-3 rounded-full bg-[#121922] hover:bg-[#182330] border border-[#223041] text-[#8ea0b4] hover:text-white transition" title="Chia sẻ">
-                  <ShareIcon className="w-4 h-4" />
-                </button>
+                <ShareButton
+                  url={`/nghe-si/${id}`}
+                  title="Chia sẻ trang nghệ sĩ"
+                  className="p-3 rounded-full bg-[#121922] hover:bg-[#182330] border border-[#223041] hover:border-[#0df580]/40 text-[#8ea0b4] hover:text-[#0df580] transition cursor-pointer"
+                  iconClassName="w-4 h-4"
+                />
 
                 <button className="p-3 rounded-full bg-[#121922] hover:bg-[#182330] border border-[#223041] text-[#8ea0b4] hover:text-white transition" title="Thêm tùy chọn">
                   <EllipsisHorizontalIcon className="w-4 h-4" />

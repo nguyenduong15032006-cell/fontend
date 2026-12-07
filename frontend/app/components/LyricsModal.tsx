@@ -252,7 +252,7 @@ export default function LyricsModal() {
   return (
     <div
       onClick={() => setShowLyrics(false)}
-      className="fixed inset-0 z-50 bg-[#060a0f]/95 backdrop-blur-3xl flex flex-col animate-in fade-in duration-300 select-none overflow-hidden"
+      className="fixed inset-0 z-[65] bg-[#060a0f]/95 backdrop-blur-3xl flex flex-col animate-in fade-in duration-300 select-none overflow-hidden"
     >
       {/* Background ambient lighting matching album cover */}
       <div
