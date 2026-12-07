@@ -11,9 +11,13 @@ import {
   CheckIcon,
   EllipsisHorizontalIcon,
   ArrowRightIcon,
+  QueueListIcon,
+  MusicalNoteIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/solid';
+import { useToast } from '../../context/ToastContext';
 import FavoriteSongButton from '../../components/FavoriteSongButton';
-import ShareButton from '../../components/ShareButton';
+import ShareButton, { copyTextToClipboard } from '../../components/ShareButton';
 
 // ─── Static fallback data per artist (used when backend is offline) ───────────
 const ARTIST_FALLBACKS: Record<string, any> = {
@@ -171,13 +175,16 @@ const getArtistGenreString = (art: any): string => {
 export default function ArtistDetailPage() {
   const params = useParams();
   const id = params?.id as string;
-  const { playSong, currentSong, isPlaying, togglePlay } = useAudio();
+  const { playSong, currentSong, isPlaying, togglePlay, addToQueue } = useAudio();
+  const { showToast } = useToast();
 
   const [artist, setArtist] = useState<any>(null);
   const [songs, setSongs] = useState<any[]>([]);
   const [albums, setAlbums] = useState<any[]>([]);
   const [backendArtists, setBackendArtists] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'popular' | 'albums' | 'playlists' | 'about'>('overview');
+  const [albumFilter, setAlbumFilter] = useState<'latest' | 'single'>('latest');
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [ticketBooked, setTicketBooked] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -266,7 +273,7 @@ export default function ArtistDetailPage() {
   const displayArtist = artist || artistFallback;
   const artistName = displayArtist?.name || 'Nghệ Sĩ';
 
-  const displaySongs = songs.length >= 4
+  const displaySongs = songs.length > 0
     ? songs
     : (SONG_FALLBACKS[id] || SONG_FALLBACKS['artist_002']);
 
@@ -277,8 +284,49 @@ export default function ArtistDetailPage() {
       coverImage: al.coverImage || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=400&q=80',
       meta: `Album • ${al.songCount || '?'} bài hát`,
       href: `/album/${al._id}`,
+      isSingle: al.songCount === 1 || String(al.title || '').toLowerCase().includes('single')
     }))
     : (ALBUM_FALLBACKS[id] || ALBUM_FALLBACKS['artist_002']);
+
+  const filteredAlbums = albumFilter === 'single'
+    ? displayAlbums.filter((al: any) =>
+        al.isSingle ||
+        String(al.meta || '').toLowerCase().includes('single') ||
+        String(al.meta || '').toLowerCase().includes('đĩa đơn') ||
+        String(al.meta || '').toLowerCase().includes('1 bài hát')
+      )
+    : displayAlbums;
+
+  const artistPlaylists = [
+    {
+      _id: `pl_top_${id}`,
+      title: `Tuyển tập hay nhất của ${artistName}`,
+      subtitle: `${displaySongs.length} ca khúc nổi bật được nghe nhiều nhất`,
+      coverImage: displaySongs[0]?.coverImage || displayArtist.avatar,
+      songs: displaySongs
+    },
+    {
+      _id: `pl_chill_${id}`,
+      title: `Giai điệu thư giãn cùng ${artistName}`,
+      subtitle: `Phối lại theo thứ tự nhẹ nhàng để nghe cả ngày`,
+      coverImage: displaySongs[1]?.coverImage || displaySongs[0]?.coverImage || displayArtist.avatar,
+      songs: [...displaySongs].reverse()
+    }
+  ];
+
+  const handleAddAllToQueue = () => {
+    displaySongs.forEach((song: any) => addToQueue(song));
+    showToast(`Đã thêm ${displaySongs.length} bài hát của ${artistName} vào hàng đợi!`, 'success');
+    setShowMoreMenu(false);
+  };
+
+  const handleShareArtistFromMenu = async () => {
+    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/nghe-si/${id}` : '';
+    if (shareUrl && await copyTextToClipboard(shareUrl)) {
+      showToast('Đã sao chép liên kết vào bộ nhớ tạm!', 'success');
+    }
+    setShowMoreMenu(false);
+  };
 
   // Dynamic suggested artists (excluding current artist)
   const suggestedArtists = (backendArtists.length > 0 ? backendArtists : ALL_SUGGESTED)
@@ -348,7 +396,7 @@ export default function ArtistDetailPage() {
       {/* ============================================================== */}
       {/* 1. ARTIST HERO HEADER                                           */}
       {/* ============================================================== */}
-      <section className="relative rounded-3xl bg-gradient-to-b from-[#101923] via-[#0d141d] to-[#090d11] border border-[#1b2533] p-8 md:p-10 overflow-hidden shadow-2xl">
+      <section className="relative rounded-3xl bg-gradient-to-b from-[#101923] via-[#0d141d] to-[#090d11] border border-[#1b2533] p-8 md:p-10 shadow-2xl">
         <div className="flex flex-col md:flex-row items-center md:items-start gap-8 relative z-10">
           {/* Avatar */}
           <div className="relative w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden shrink-0 ring-4 ring-[#0df580]/40 shadow-2xl shadow-[#0df580]/10">
@@ -445,9 +493,49 @@ export default function ArtistDetailPage() {
                   iconClassName="w-4 h-4"
                 />
 
-                <button className="p-3 rounded-full bg-[#121922] hover:bg-[#182330] border border-[#223041] text-[#8ea0b4] hover:text-white transition" title="Thêm tùy chọn">
-                  <EllipsisHorizontalIcon className="w-4 h-4" />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreMenu((prev) => !prev)}
+                    className="p-3 rounded-full bg-[#121922] hover:bg-[#182330] border border-[#223041] text-[#8ea0b4] hover:text-white transition cursor-pointer"
+                    title="Thêm tùy chọn"
+                    aria-expanded={showMoreMenu}
+                  >
+                    <EllipsisHorizontalIcon className="w-4 h-4" />
+                  </button>
+
+                  {showMoreMenu && (
+                    <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-60 rounded-2xl border border-[#233142] bg-[#101720]/95 backdrop-blur-xl py-1.5 shadow-2xl z-30 animate-in fade-in duration-150">
+                      <button
+                        type="button"
+                        onClick={handleAddAllToQueue}
+                        className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-[#16202c] hover:text-[#0df580] flex items-center gap-2.5 transition cursor-pointer"
+                      >
+                        <QueueListIcon className="w-4 h-4 text-[#0df580]" />
+                        Thêm tất cả vào hàng đợi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleShareArtistFromMenu}
+                        className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-[#16202c] hover:text-[#0df580] flex items-center gap-2.5 transition cursor-pointer"
+                      >
+                        <SparklesIcon className="w-4 h-4 text-[#0df580]" />
+                        Sao chép liên kết nghệ sĩ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('about');
+                          setShowMoreMenu(false);
+                        }}
+                        className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-[#16202c] hover:text-white flex items-center gap-2.5 transition cursor-pointer"
+                      >
+                        <MusicalNoteIcon className="w-4 h-4 text-cyan-400" />
+                        Xem tiểu sử nghệ sĩ
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Codec Badge */}
@@ -467,14 +555,15 @@ export default function ArtistDetailPage() {
       {/* ============================================================== */}
       {/* 2. TAB NAVIGATION                                               */}
       {/* ============================================================== */}
-      <div className="flex items-center gap-8 border-b border-[#17202b] text-xs font-bold text-[#6b7c93]">
+      <div className="flex items-center gap-6 sm:gap-8 overflow-x-auto border-b border-[#17202b] text-xs font-bold text-[#6b7c93]">
         {(['overview', 'popular', 'albums', 'playlists', 'about'] as const).map((tab) => {
           const labels: Record<string, string> = { overview: 'Tổng quan', popular: 'Bài hát nổi bật', albums: 'Album & EP', playlists: 'Danh sách phát', about: 'Giới thiệu' };
           return (
             <button
               key={tab}
+              type="button"
               onClick={() => setActiveTab(tab)}
-              className={`pb-3 transition relative ${activeTab === tab ? 'text-white border-b-2 border-[#0df580]' : 'hover:text-white'}`}
+              className={`pb-3 whitespace-nowrap transition relative cursor-pointer ${activeTab === tab ? 'text-white border-b-2 border-[#0df580]' : 'hover:text-white'}`}
             >
               {labels[tab]}
             </button>
@@ -485,30 +574,47 @@ export default function ArtistDetailPage() {
       {/* ============================================================== */}
       {/* 3. Bài hát phổ biến & Audio Signature                          */}
       {/* ============================================================== */}
+      {(activeTab === 'overview' || activeTab === 'popular') && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Songs */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className={`${activeTab === 'popular' ? 'lg:col-span-3' : 'lg:col-span-2'} space-y-3`}>
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[10px] font-bold text-[#0df580] tracking-wider uppercase">THỊNH HÀNH</span>
-              <h2 className="text-lg font-black text-white">Bài hát phổ biến</h2>
+              <h2 className="text-lg font-black text-white">
+                {activeTab === 'popular' ? `Toàn bộ bài hát nổi bật (${displaySongs.length})` : 'Bài hát phổ biến'}
+              </h2>
             </div>
-            <button className="text-xs font-bold text-[#6b7c93] hover:text-[#0df580] transition">
-              XEM TOÀN BỘ
-            </button>
+            {activeTab === 'overview' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('popular')}
+                className="text-xs font-bold text-[#6b7c93] hover:text-[#0df580] transition cursor-pointer"
+              >
+                XEM TOÀN BỘ
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className="text-xs font-bold text-[#0df580] hover:underline transition cursor-pointer"
+              >
+                ← Quay lại Tổng quan
+              </button>
+            )}
           </div>
 
           <div className="bg-[#10161f] border border-[#1b2533] rounded-3xl overflow-hidden divide-y divide-[#17202b]">
-            {displaySongs.map((song: any, idx: number) => {
+            {(activeTab === 'overview' ? displaySongs.slice(0, 5) : displaySongs).map((song: any, idx: number) => {
               const isThisPlaying = isPlaying && currentSong?._id === song._id;
               return (
                 <div
                   key={song._id}
                   onClick={() => playSong(song, displaySongs)}
-                  className="group flex items-center justify-between p-3.5 px-5 hover:bg-[#151f2b] transition cursor-pointer text-xs"
+                  className="group flex items-center justify-between p-3.5 px-5 hover:bg-[#151f2b] transition cursor-pointer text-xs gap-3"
                 >
-                  <div className="flex items-center gap-4">
-                    <span className="w-5 text-center font-mono font-bold text-[#6b7c93]">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="w-5 text-center font-mono font-bold text-[#6b7c93] shrink-0">
                       {isThisPlaying ? (
                         <div className="flex items-center justify-center gap-0.5">
                           <span className="w-0.5 h-3 bg-[#0df580] rounded-full animate-eq-1" />
@@ -516,23 +622,27 @@ export default function ArtistDetailPage() {
                           <span className="w-0.5 h-2 bg-[#0df580] rounded-full animate-eq-3" />
                         </div>
                       ) : (
-                        `0${idx + 1}`
+                        String(idx + 1).padStart(2, '0')
                       )}
                     </span>
 
                     <img
                       src={song.coverImage || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=100&q=80'}
                       alt={song.title}
-                      className="w-10 h-10 rounded-xl object-cover"
+                      className="w-10 h-10 rounded-xl object-cover shrink-0"
                     />
 
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className={`font-bold text-xs ${isThisPlaying ? 'text-[#0df580]' : 'text-white'}`}>
+                        <Link
+                          href={`/bai-hat/${song._id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`font-bold text-xs truncate hover:text-[#0df580] transition ${isThisPlaying ? 'text-[#0df580]' : 'text-white'}`}
+                        >
                           {song.title}
-                        </span>
+                        </Link>
                         {song.badge && (
-                          <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-[#00f2fe]/20 text-[#00f2fe] border border-[#00f2fe]/30">
+                          <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-[#00f2fe]/20 text-[#00f2fe] border border-[#00f2fe]/30 shrink-0">
                             {song.badge}
                           </span>
                         )}
@@ -543,17 +653,23 @@ export default function ArtistDetailPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-6">
-                    <span className="font-mono text-[11px] text-[#6b7c93]">
+                  <div className="flex items-center gap-4 sm:gap-5 shrink-0">
+                    <span className="hidden sm:inline font-mono text-[11px] text-[#6b7c93]">
                       {typeof song.listens === 'number' ? song.listens.toLocaleString('vi-VN') : song.listens || '0'}
                     </span>
+                    <ShareButton
+                      url={`/bai-hat/${song._id}`}
+                      title="Sao chép liên kết bài hát"
+                      className="p-1.5 rounded-lg text-[#6b7c93] opacity-0 group-hover:opacity-100 hover:text-[#0df580] hover:bg-[#1a2533] transition cursor-pointer"
+                      iconClassName="w-3.5 h-3.5"
+                    />
                     <FavoriteSongButton
                       song={song}
                       iconClassName="w-4 h-4"
                       className="text-[#6b7c93] transition hover:text-[#0df580]"
                       activeClassName="text-[#0df580]"
                     />
-                    <span className="font-mono text-[11px] text-[#6b7c93]">
+                    <span className="font-mono text-[11px] text-[#6b7c93] w-10 text-right">
                       {song.duration && typeof song.duration === 'number'
                         ? `${Math.floor(song.duration / 60)}:${String(song.duration % 60).padStart(2, '0')}`
                         : song.duration || '03:00'}
@@ -566,6 +682,7 @@ export default function ArtistDetailPage() {
         </div>
 
         {/* Right: Audio Signature */}
+        {activeTab === 'overview' && (
         <div className="space-y-3">
           <div>
             <span className="text-[10px] font-bold text-[#0df580] tracking-wider uppercase">PHÂN TÍCH ÂM HỌC</span>
@@ -604,11 +721,14 @@ export default function ArtistDetailPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
+      )}
 
       {/* ============================================================== */}
       {/* 4. Danh sách Album & Đĩa đơn                                   */}
       {/* ============================================================== */}
+      {(activeTab === 'overview' || activeTab === 'albums') && (
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -616,37 +736,121 @@ export default function ArtistDetailPage() {
             <h2 className="text-lg font-black text-white">Danh sách Album & Đĩa đơn</h2>
           </div>
           <div className="flex items-center gap-2 text-xs font-bold">
-            <button className="px-3 py-1 rounded-full bg-[#1b2533] text-white">Mới nhất</button>
-            <button className="px-3 py-1 rounded-full text-[#6b7c93] hover:text-white">Đĩa đơn</button>
+            <button
+              type="button"
+              onClick={() => setAlbumFilter('latest')}
+              className={`px-3 py-1 rounded-full transition cursor-pointer ${
+                albumFilter === 'latest' ? 'bg-[#1b2533] text-white' : 'text-[#6b7c93] hover:text-white'
+              }`}
+            >
+              Mới nhất
+            </button>
+            <button
+              type="button"
+              onClick={() => setAlbumFilter('single')}
+              className={`px-3 py-1 rounded-full transition cursor-pointer ${
+                albumFilter === 'single' ? 'bg-[#1b2533] text-white' : 'text-[#6b7c93] hover:text-white'
+              }`}
+            >
+              Đĩa đơn
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {displayAlbums.map((al: any) => (
-            <Link
-              key={al._id}
-              href={al.href || `/album/${al._id}`}
-              className="group bg-[#10161f] hover:bg-[#151f2b] border border-[#1b2533] rounded-3xl p-4 transition shadow-lg"
+        {filteredAlbums.length > 0 ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {filteredAlbums.map((al: any) => (
+              <Link
+                key={al._id}
+                href={al.href || `/album/${al._id}`}
+                className="group bg-[#10161f] hover:bg-[#151f2b] border border-[#1b2533] rounded-3xl p-4 transition shadow-lg"
+              >
+                <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#16202c] mb-3 relative">
+                  <img
+                    src={al.coverImage || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=400&q=80'}
+                    alt={al.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                  />
+                </div>
+                <h3 className="font-bold text-sm text-white group-hover:text-[#0df580] transition truncate">
+                  {al.title}
+                </h3>
+                <p className="text-[11px] text-[#6b7c93] mt-0.5">{al.meta || 'Album'}</p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-[#1b2533] bg-[#10161f] px-6 py-10 text-center text-xs text-[#6b7c93]">
+            Nghệ sĩ chưa có đĩa đơn riêng lẻ nào trong mục này.
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* ============================================================== */}
+      {/* 4b. Danh sách phát tuyển chọn (Tab Danh sách phát)             */}
+      {/* ============================================================== */}
+      {activeTab === 'playlists' && (
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-bold text-[#0df580] tracking-wider uppercase">PLAYLIST TUYỂN CHỌN</span>
+            <h2 className="text-lg font-black text-white">Danh sách phát của {artistName}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className="text-xs font-bold text-[#0df580] hover:underline cursor-pointer"
+          >
+            ← Quay lại Tổng quan
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {artistPlaylists.map((pl) => (
+            <div
+              key={pl._id}
+              className="flex items-center gap-4 p-4 rounded-3xl bg-[#10161f] border border-[#1b2533] hover:border-[#0df580]/40 transition shadow-lg"
             >
-              <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#16202c] mb-3 relative">
-                <img
-                  src={al.coverImage || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=400&q=80'}
-                  alt={al.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition"
-                />
+              <img
+                src={pl.coverImage || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=300&q=80'}
+                alt={pl.title}
+                className="w-20 h-20 rounded-2xl object-cover shrink-0"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="text-sm font-black text-white truncate">{pl.title}</h3>
+                <p className="text-xs text-[#8ea0b4] line-clamp-2">{pl.subtitle}</p>
+                <div className="pt-1.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pl.songs.length > 0) playSong(pl.songs[0], pl.songs);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0df580] hover:bg-[#38f895] text-[#080c10] text-[11px] font-black transition cursor-pointer"
+                  >
+                    <PlayIcon className="w-3.5 h-3.5" />
+                    Phát ngay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddAllToQueue}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#16202c] hover:bg-[#1e2c3d] text-slate-200 text-[11px] font-bold border border-[#243346] transition cursor-pointer"
+                  >
+                    <QueueListIcon className="w-3.5 h-3.5 text-[#0df580]" />
+                    Thêm hàng đợi
+                  </button>
+                </div>
               </div>
-              <h3 className="font-bold text-sm text-white group-hover:text-[#0df580] transition truncate">
-                {al.title}
-              </h3>
-              <p className="text-[11px] text-[#6b7c93] mt-0.5">{al.meta || 'Album'}</p>
-            </Link>
+            </div>
           ))}
         </div>
       </section>
+      )}
 
       {/* ============================================================== */}
       {/* 5. Tiểu sử & Gợi ý tương tự                                    */}
       {/* ============================================================== */}
+      {(activeTab === 'overview' || activeTab === 'about') && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Biography */}
         <div className="lg:col-span-2 space-y-3">
@@ -750,6 +954,7 @@ export default function ArtistDetailPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }
