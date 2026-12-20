@@ -4,11 +4,14 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import { SparklesIcon } from '@heroicons/react/24/solid';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { login } = useAuth();
+  const { showToast } = useToast();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,6 +45,7 @@ export default function RegisterPage() {
       }
 
       login(data.token, data.user);
+      showToast('Tạo tài khoản thành công!', 'success');
       router.push('/');
     } catch (err: any) {
       setError(err.message);
@@ -137,6 +141,13 @@ export default function RegisterPage() {
             {loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Tài Khoản'}
           </button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-800" />
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Hoặc</span>
+          <div className="h-px flex-1 bg-slate-800" />
+        </div>
+        <GoogleAuthButton text="signup_with" onError={(msg) => setError(msg)} />
 
         {/* Link login */}
         <p className="text-center text-xs text-slate-400 mt-6">

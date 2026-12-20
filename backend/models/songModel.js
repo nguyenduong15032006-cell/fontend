@@ -8,6 +8,8 @@ const songSchema = new mongoose.Schema({
   albumId: { type: String, ref: 'albums' },
   genreIds: [{ type: String, ref: 'genres' }],
   audioUrl: { type: String, default: '' },
+  highQualityUrl: { type: String, default: '' },
+  isVipOnly: { type: Boolean, default: false },
   coverImage: { type: String, default: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=80' },
   youtubeId: { type: String, default: '' },
   duration: { type: Number, default: 0 },

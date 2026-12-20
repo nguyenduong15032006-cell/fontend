@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PlusIcon, TrashIcon, UserGroupIcon, PencilSquareIcon, XMarkIcon } from '@heroicons/react/24/solid';
 
 export default function AdminArtistsPage() {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const [artists, setArtists] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -100,12 +102,12 @@ export default function AdminArtistsPage() {
         throw new Error(err.message || (editingArtistId ? 'Lỗi khi cập nhật nghệ sĩ' : 'Lỗi khi thêm nghệ sĩ'));
       }
 
-      alert(editingArtistId ? 'Cập nhật nghệ sĩ thành công!' : 'Thêm nghệ sĩ thành công!');
+      showToast(editingArtistId ? 'Cập nhật nghệ sĩ thành công!' : 'Thêm nghệ sĩ thành công!', 'success');
       setIsModalOpen(false);
       resetArtistForm();
       await fetchArtists();
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
     }

@@ -45,6 +45,7 @@ interface AudioContextType {
   isMuted: boolean;
   loopMode: 'off' | 'one' | 'all';
   isShuffle: boolean;
+  eqPreset: 'Flat' | 'Bass' | 'Treble' | 'Pop' | 'Rock' | 'EDM' | 'Acoustic';
   queue: Song[];
   showLyrics: boolean;
   showQueue: boolean;
@@ -61,6 +62,7 @@ interface AudioContextType {
   toggleMute: () => void;
   toggleLoop: () => void;
   toggleShuffle: () => void;
+  setEqPreset: (preset: 'Flat' | 'Bass' | 'Treble' | 'Pop' | 'Rock' | 'EDM' | 'Acoustic') => void;
   setShowLyrics: (show: boolean) => void;
   setShowQueue: (show: boolean) => void;
   toggleQueue: () => void;
@@ -275,6 +277,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [loopMode, setLoopMode] = useState<'off' | 'one' | 'all'>('all');
   const [isShuffle, setIsShuffle] = useState<boolean>(false);
+  const [eqPreset, setEqPresetState] = useState<'Flat' | 'Bass' | 'Treble' | 'Pop' | 'Rock' | 'EDM' | 'Acoustic'>('Flat');
   const [queue, setQueue] = useState<Song[]>([]);
   const [showLyrics, setShowLyrics] = useState<boolean>(false);
   const [showQueue, setShowQueue] = useState<boolean>(false);
@@ -404,12 +407,21 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         setIsShuffle(val);
         isShuffleRef.current = val;
       }
+      const savedEq = localStorage.getItem('melodix_eq_preset');
+      if (savedEq && ['Flat', 'Bass', 'Treble', 'Pop', 'Rock', 'EDM', 'Acoustic'].includes(savedEq)) {
+        eqPresetRef.current = savedEq as typeof eqPresetRef.current;
+        setEqPresetState(savedEq as typeof eqPresetRef.current);
+      }
     } catch (e) {}
   }, []);
 
   // Playback mode: 'youtube' or 'audio'
   const playbackModeRef = useRef<'youtube' | 'audio'>('audio');
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const bassFilterRef = useRef<BiquadFilterNode | null>(null);
+  const trebleFilterRef = useRef<BiquadFilterNode | null>(null);
+  const eqPresetRef = useRef<'Flat' | 'Bass' | 'Treble' | 'Pop' | 'Rock' | 'EDM' | 'Acoustic'>('Flat');
   const ytPlayerRef = useRef<any>(null);
   const isYtReadyRef = useRef<boolean>(false);
   const pendingSongRef = useRef<Song | null>(null);
@@ -447,6 +459,38 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const audio = new Audio();
     audioRef.current = audio;
+
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioContextClass && !audioContextRef.current) {
+        const audioContext = new AudioContextClass();
+        const source = audioContext.createMediaElementSource(audio);
+        const bassFilter = audioContext.createBiquadFilter();
+        bassFilter.type = 'lowshelf';
+        bassFilter.frequency.value = 120;
+        bassFilter.gain.value = 0;
+        const trebleFilter = audioContext.createBiquadFilter();
+        trebleFilter.type = 'highshelf';
+        trebleFilter.frequency.value = 3200;
+        trebleFilter.gain.value = 0;
+        source.connect(bassFilter);
+        bassFilter.connect(trebleFilter);
+        trebleFilter.connect(audioContext.destination);
+        audioContextRef.current = audioContext;
+        bassFilterRef.current = bassFilter;
+        trebleFilterRef.current = trebleFilter;
+        const savedEq = localStorage.getItem('melodix_eq_preset');
+        const savedGains: Record<string, [number, number]> = {
+          Flat: [0, 0], Bass: [7, 1], Treble: [1, 7], Pop: [3, 4],
+          Rock: [5, 3], EDM: [8, 6], Acoustic: [-1, 5]
+        };
+        const [savedBass, savedTreble] = savedGains[savedEq || 'Flat'] || savedGains.Flat;
+        bassFilter.gain.value = savedBass;
+        trebleFilter.gain.value = savedTreble;
+      }
+    } catch (error) {
+      console.warn('Không thể khởi tạo Equalizer:', error);
+    }
 
     const onTimeUpdate = () => {
       if (playbackModeRef.current === 'audio') {
@@ -491,6 +535,22 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
       audio.removeEventListener('error', onError);
     };
   }, []);
+
+  useEffect(() => {
+    if (!bassFilterRef.current && !trebleFilterRef.current) return;
+    const presets: Record<string, [number, number]> = {
+      Flat: [0, 0],
+      Bass: [7, 1],
+      Treble: [1, 7],
+      Pop: [3, 4],
+      Rock: [5, 3],
+      EDM: [8, 6],
+      Acoustic: [-1, 5]
+    };
+    const [bass, treble] = presets[eqPreset] || presets.Flat;
+    if (bassFilterRef.current) bassFilterRef.current.gain.value = bass;
+    if (trebleFilterRef.current) trebleFilterRef.current.gain.value = treble;
+  }, [eqPreset]);
 
   // ── 2. Init YouTube IFrame Player ────────────────────────────────────────────
   const initYTPlayer = useCallback(() => {
@@ -704,6 +764,18 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   // ── 5. Main Play Song ────────────────────────────────────────────────────────
   const playSong = async (song: Song, newQueue?: Song[], startAtSeconds = 0) => {
     if (!song) return;
+    let hasVipAccess = false;
+    try {
+      const storedUser = JSON.parse(localStorage.getItem('user') || 'null');
+      hasVipAccess = Boolean(storedUser?.isPremium || storedUser?.role === 'vip' || storedUser?.role === 'admin');
+    } catch (e) {}
+
+    if (song.isVipOnly && !hasVipAccess) {
+      window.dispatchEvent(new CustomEvent('melodix-vip-required', {
+        detail: { title: song.title }
+      }));
+      return;
+    }
     const resumeAt = Math.max(0, Number(startAtSeconds) || 0);
     pendingStartTimeRef.current = resumeAt;
 
@@ -779,7 +851,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
       }
     }
     // MODE 2: HTML5 AUDIO PLAYBACK
-    else if (song.audioUrl) {
+    else if (song.audioUrl || (hasVipAccess && song.highQualityUrl)) {
       playbackModeRef.current = 'audio';
 
       // Stop YouTube
@@ -790,7 +862,10 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (audioRef.current) {
-        const audioSrc = getAudioFullUrl(song.audioUrl);
+        const selectedSource = hasVipAccess && song.highQualityUrl
+          ? song.highQualityUrl
+          : song.audioUrl;
+        const audioSrc = getAudioFullUrl(selectedSource || '');
         audioRef.current.src = audioSrc;
         audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current;
         try {
@@ -994,6 +1069,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[data-tap-to-sync-active="true"]')) return;
 
       const target = event.target as HTMLElement | null;
       if (target) {
@@ -1096,6 +1172,31 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
     } catch (e) {}
   };
 
+  const setEqPreset = (preset: 'Flat' | 'Bass' | 'Treble' | 'Pop' | 'Rock' | 'EDM' | 'Acoustic') => {
+    const presets: Record<typeof preset, [number, number]> = {
+      Flat: [0, 0],
+      Bass: [7, 1],
+      Treble: [1, 7],
+      Pop: [3, 4],
+      Rock: [5, 3],
+      EDM: [8, 6],
+      Acoustic: [-1, 5]
+    };
+    const [bass, treble] = presets[preset];
+    eqPresetRef.current = preset;
+    setEqPresetState(preset);
+
+    if (bassFilterRef.current) bassFilterRef.current.gain.value = bass;
+    if (trebleFilterRef.current) trebleFilterRef.current.gain.value = treble;
+    if (audioContextRef.current?.state === 'suspended') {
+      audioContextRef.current.resume().catch(() => {});
+    }
+
+    try {
+      localStorage.setItem('melodix_eq_preset', preset);
+    } catch (e) {}
+  };
+
   return (
     <AudioContext.Provider
       value={{
@@ -1107,6 +1208,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         isMuted,
         loopMode,
         isShuffle,
+        eqPreset,
         queue,
         showLyrics,
         showQueue,
@@ -1123,6 +1225,7 @@ export const AudioProvider = ({ children }: { children: ReactNode }) => {
         toggleMute,
         toggleLoop,
         toggleShuffle,
+        setEqPreset,
         setShowLyrics,
         setShowQueue,
         toggleQueue,

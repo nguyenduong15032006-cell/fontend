@@ -5,8 +5,9 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAudio, getFallbackLyrics } from '../../context/AudioContext';
 import { useAuth } from '../../context/AuthContext';
-import { PlayIcon, PauseIcon, ChatBubbleLeftRightIcon, MusicalNoteIcon, QueueListIcon, CheckIcon } from '@heroicons/react/24/solid';
-import { PlusCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { useToast } from '../../context/ToastContext';
+import { PlayIcon, PauseIcon, ChatBubbleLeftRightIcon, MusicalNoteIcon, QueueListIcon, CheckIcon, HeartIcon as HeartSolidIcon, TrashIcon } from '@heroicons/react/24/solid';
+import { PlusCircleIcon, XMarkIcon, HeartIcon as HeartOutlineIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
 import FavoriteSongButton from '../../components/FavoriteSongButton';
 import ShareButton from '../../components/ShareButton';
 import SongRow from '../../components/SongRow';
@@ -15,11 +16,15 @@ export default function SongDetailPage() {
   const params = useParams();
   const id = params?.id as string;
   const { currentSong, isPlaying, playSong, togglePlay } = useAudio();
-  const { user, token } = useAuth();
+  const { user, token, isAdmin } = useAuth();
+  const { showToast } = useToast();
 
   const [song, setSong] = useState<any>(null);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
+  const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [relatedSongs, setRelatedSongs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -82,7 +87,7 @@ export default function SongDetailPage() {
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) {
-      alert('Vui lòng đăng nhập để bình luận');
+      showToast('Vui lòng đăng nhập để bình luận!', 'info');
       return;
     }
     if (!newComment.trim()) return;
@@ -101,15 +106,98 @@ export default function SongDetailPage() {
         const createdComment = await res.json();
         setComments([createdComment, ...comments]);
         setNewComment('');
+        showToast('Đã đăng bình luận!', 'success');
       }
     } catch (err) {
       console.error(err);
     }
   };
 
+  const handleReplyComment = async (parentId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) {
+      showToast('Vui lòng đăng nhập để trả lời bình luận!', 'info');
+      return;
+    }
+    if (!replyText.trim()) return;
+
+    try {
+      const res = await fetch(`${apiUrl}/comments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          songId: song._id,
+          content: replyText.trim(),
+          parentId
+        })
+      });
+
+      if (res.ok) {
+        const createdReply = await res.json();
+        setComments((prev) => [createdReply, ...prev]);
+        setReplyText('');
+        setReplyingToId(null);
+        showToast('Đã gửi phản hồi!', 'success');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể gửi phản hồi lúc này', 'error');
+    }
+  };
+
+  const handleLikeComment = async (commentId: string) => {
+    if (!token) {
+      showToast('Vui lòng đăng nhập để thả tim bình luận!', 'info');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${apiUrl}/comments/${commentId}/like`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setComments((prev) =>
+          prev.map((cm) =>
+            cm._id === commentId
+              ? { ...cm, likes: data.likes, likesCount: data.likesCount }
+              : cm
+          )
+        );
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${apiUrl}/comments/${commentId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        setComments((prev) => prev.filter((cm) => cm._id !== commentId && cm.parentId !== commentId));
+        setConfirmDeleteId(null);
+        showToast('Đã xóa bình luận.', 'info');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.message || 'Không thể xóa bình luận này', 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể xóa bình luận lúc này', 'error');
+    }
+  };
+
   const handleOpenPlaylistModal = async () => {
     if (!token) {
-      alert('Vui lòng đăng nhập để thêm bài hát vào danh sách phát!');
+      showToast('Vui lòng đăng nhập để thêm bài hát vào danh sách phát!', 'info');
       return;
     }
 
@@ -321,24 +409,154 @@ export default function SongDetailPage() {
 
         {/* Danh sách bình luận */}
         <div className="space-y-4 pt-2">
-          {comments.map((cm: any) => (
-            <div key={cm._id} className="flex items-start gap-3.5 p-4 rounded-2xl bg-slate-800/30 border border-slate-800/50">
-              <img
-                src={cm.user?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}
-                alt={cm.user?.name || 'User'}
-                className="w-10 h-10 rounded-full object-cover ring-1 ring-slate-700"
-              />
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-white">{cm.user?.name || 'Thành viên'}</span>
-                  <span className="text-[11px] text-slate-500">
-                    {new Date(cm.createdAt).toLocaleDateString('vi-VN')}
-                  </span>
+          {(() => {
+            const topLevelComments = comments.filter((c) => !c.parentId);
+            const repliesByParent = comments.reduce<Record<string, any[]>>((acc, item) => {
+              if (item.parentId) {
+                if (!acc[item.parentId]) acc[item.parentId] = [];
+                acc[item.parentId].push(item);
+              }
+              return acc;
+            }, {});
+
+            const renderCommentCard = (cm: any, isReply = false) => {
+              const likesList: string[] = Array.isArray(cm.likes) ? cm.likes : [];
+              const isLiked = Boolean(user?.id && likesList.includes(user.id));
+              const authorId = cm.authorId || cm.user?._id || (typeof cm.userId === 'string' ? cm.userId : cm.userId?._id);
+              const canDelete = Boolean(user && (authorId === user.id || isAdmin));
+              const replies = !isReply ? [...(repliesByParent[cm._id] || [])].reverse() : [];
+
+              return (
+                <div key={cm._id} className={isReply ? 'ml-8 sm:ml-12 pl-4 border-l-2 border-slate-800' : ''}>
+                  <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-slate-800/30 border border-slate-800/50 hover:border-slate-700/70 transition">
+                    <img
+                      src={cm.user?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}
+                      alt={cm.user?.name || 'User'}
+                      className={`rounded-full object-cover ring-1 shrink-0 ${
+                        isReply ? 'w-8 h-8' : 'w-10 h-10'
+                      } ${cm.user?.isVip ? 'ring-amber-400' : 'ring-slate-700'}`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-white">{cm.user?.name || 'Thành viên'}</span>
+                          {cm.user?.isVip && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950">
+                              👑 VIP
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-500">
+                            {new Date(cm.createdAt).toLocaleDateString('vi-VN')}
+                          </span>
+                        </div>
+
+                        {canDelete && (
+                          confirmDeleteId === cm._id ? (
+                            <div className="flex items-center gap-2 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(cm._id)}
+                                className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold hover:bg-rose-500/30 transition cursor-pointer"
+                              >
+                                Xác nhận xóa
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="text-slate-400 hover:text-white cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(cm._id)}
+                              title="Xóa bình luận"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                            >
+                              <TrashIcon className="w-4 h-4" />
+                            </button>
+                          )
+                        )}
+                      </div>
+
+                      <p className="text-sm text-slate-200 mt-1.5 break-words">{cm.content}</p>
+
+                      {/* Action bar: Like & Reply */}
+                      <div className="flex items-center gap-4 mt-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleLikeComment(cm._id)}
+                          className={`inline-flex items-center gap-1.5 font-semibold transition cursor-pointer ${
+                            isLiked ? 'text-rose-400' : 'text-slate-400 hover:text-rose-400'
+                          }`}
+                        >
+                          {isLiked ? (
+                            <HeartSolidIcon className="w-4 h-4 text-rose-500" />
+                          ) : (
+                            <HeartOutlineIcon className="w-4 h-4" />
+                          )}
+                          <span>{likesList.length > 0 ? likesList.length : 'Thích'}</span>
+                        </button>
+
+                        {!isReply && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!token) {
+                                showToast('Vui lòng đăng nhập để trả lời bình luận!', 'info');
+                                return;
+                              }
+                              setReplyingToId((cur) => (cur === cm._id ? null : cm._id));
+                              setReplyText('');
+                            }}
+                            className="inline-flex items-center gap-1.5 font-semibold text-slate-400 hover:text-[#0df580] transition cursor-pointer"
+                          >
+                            <ArrowUturnLeftIcon className="w-3.5 h-3.5" />
+                            <span>Trả lời</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Inline Reply Form */}
+                      {!isReply && replyingToId === cm._id && (
+                        <form
+                          onSubmit={(e) => handleReplyComment(cm._id, e)}
+                          className="mt-3 flex gap-2.5 animate-in fade-in duration-150"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={replyText}
+                            onChange={(e) => setReplyText(e.target.value)}
+                            placeholder={`Trả lời ${cm.user?.name || 'Thành viên'}...`}
+                            className="flex-1 bg-slate-900/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#0df580]"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!replyText.trim()}
+                            className="px-4 py-2 rounded-xl bg-[#0df580] hover:bg-[#38f895] disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs transition cursor-pointer"
+                          >
+                            Gửi
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Nested Replies */}
+                  {replies.length > 0 && (
+                    <div className="mt-2.5 space-y-2.5">
+                      {replies.map((rep) => renderCommentCard(rep, true))}
+                    </div>
+                  )}
                 </div>
-                <p className="text-sm text-slate-300 mt-1">{cm.content}</p>
-              </div>
-            </div>
-          ))}
+              );
+            };
+
+            return topLevelComments.map((cm) => renderCommentCard(cm, false));
+          })()}
 
           {comments.length === 0 && (
             <p className="text-center py-8 text-slate-500 text-sm">

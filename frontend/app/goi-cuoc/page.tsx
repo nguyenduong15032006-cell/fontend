@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import PaymentQRModal, { PlanItem } from '../components/PaymentQRModal';
 import {
   SparklesIcon,
@@ -15,6 +16,7 @@ import {
 
 export default function SubscriptionPricingPage() {
   const { user, token, isAuthenticated, isVip } = useAuth();
+  const { showToast } = useToast();
   const [plans, setPlans] = useState<any[]>([]);
   const [mySub, setMySub] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,7 @@ export default function SubscriptionPricingPage() {
 
   const handleOpenPayment = (planItem: PlanItem) => {
     if (!isAuthenticated) {
-      alert('Vui lòng đăng nhập trước khi nâng cấp gói!');
+      showToast('Vui lòng đăng nhập trước khi nâng cấp gói!', 'info');
       return;
     }
     setSelectedPlan(planItem);

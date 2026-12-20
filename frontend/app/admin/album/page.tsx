@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PlusIcon, TrashIcon, CircleStackIcon, PencilSquareIcon, XMarkIcon } from '@heroicons/react/24/solid';
 
 export default function AdminAlbumsPage() {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const [albums, setAlbums] = useState<any[]>([]);
   const [artists, setArtists] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,12 +117,12 @@ export default function AdminAlbumsPage() {
         const err = await res.json();
         throw new Error(err.message || (editingAlbumId ? 'Lỗi khi cập nhật album' : 'Lỗi khi tạo album'));
       }
-      alert(editingAlbumId ? 'Cập nhật album thành công!' : 'Tạo album thành công!');
+      showToast(editingAlbumId ? 'Cập nhật album thành công!' : 'Tạo album thành công!', 'success');
       setIsModalOpen(false);
       resetAlbumForm();
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Không thể lưu album');
+      showToast(err instanceof Error ? err.message : 'Không thể lưu album', 'error');
     } finally {
       setSubmitting(false);
     }

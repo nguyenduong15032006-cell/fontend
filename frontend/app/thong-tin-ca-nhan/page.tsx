@@ -3,17 +3,27 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
-import { ArrowLeftIcon, IdentificationIcon, PhotoIcon } from '@heroicons/react/24/outline';
+import { useToast } from '../context/ToastContext';
+import { ArrowLeftIcon, IdentificationIcon, PhotoIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import { SparklesIcon, BoltIcon, CheckCircleIcon } from '@heroicons/react/24/solid';
 
 export default function PersonalInformationPage() {
   const { user, token, isAuthenticated, updateUser, isVip, premiumExpiresAt } = useAuth();
+  const { showToast } = useToast();
   const [name, setName] = useState(user?.name || '');
   const [avatar, setAvatar] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState(user?.avatar || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // Change Password State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
   const avatarSrc = avatarPreview.startsWith('/') ? `${apiUrl}${avatarPreview}` : avatarPreview;
 
@@ -69,6 +79,7 @@ export default function PersonalInformationPage() {
       });
       setAvatar(null);
       setSuccess('Thông tin cá nhân đã được cập nhật.');
+      showToast('Đã cập nhật thông tin cá nhân!', 'success');
     } catch (saveError) {
       console.error('Không thể cập nhật thông tin cá nhân:', saveError);
       setError(saveError instanceof Error ? saveError.message : 'Không thể cập nhật thông tin cá nhân');
@@ -252,9 +263,151 @@ export default function PersonalInformationPage() {
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="rounded-full bg-[#0df580] px-6 py-3 text-sm font-black text-[#080c10] shadow-lg shadow-[#0df580]/15 transition hover:bg-[#38f895] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full bg-[#0df580] px-6 py-3 text-sm font-black text-[#080c10] shadow-lg shadow-[#0df580]/15 transition hover:bg-[#38f895] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Bảo mật & Đổi mật khẩu */}
+      <section className="overflow-hidden rounded-3xl border border-[#1b2533] bg-[#10161f] shadow-xl">
+        <div className="border-b border-[#1b2533] p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0df580]/10 text-[#0df580]">
+              <LockClosedIcon className="h-6 w-6" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-white">
+                {user.hasPassword === false ? 'Thiết lập mật khẩu đăng nhập' : 'Đổi mật khẩu'}
+              </h2>
+              <p className="mt-1 text-sm text-[#8ea0b4]">
+                {user.hasPassword === false
+                  ? 'Tài khoản của bạn hiện đăng nhập bằng Google. Hãy tạo mật khẩu riêng để có thể đăng nhập bằng Email.'
+                  : 'Cập nhật mật khẩu định kỳ để bảo vệ tài khoản của bạn.'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPasswordError('');
+            setPasswordSuccess('');
+
+            if (newPassword.length < 6) {
+              setPasswordError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+              return;
+            }
+            if (newPassword !== confirmNewPassword) {
+              setPasswordError('Mật khẩu xác nhận không khớp.');
+              return;
+            }
+
+            setChangingPassword(true);
+            try {
+              const res = await fetch(`${apiUrl}/users/change-password`, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                  currentPassword: user.hasPassword === false ? undefined : currentPassword,
+                  newPassword
+                })
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                throw new Error(data.message || 'Không thể đổi mật khẩu');
+              }
+
+              updateUser({ hasPassword: true });
+              setCurrentPassword('');
+              setNewPassword('');
+              setConfirmNewPassword('');
+              setPasswordSuccess(data.message || 'Đổi mật khẩu thành công!');
+              showToast('Đổi mật khẩu thành công!', 'success');
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : 'Không thể đổi mật khẩu';
+              setPasswordError(msg);
+            } finally {
+              setChangingPassword(false);
+            }
+          }}
+          className="space-y-5 p-6 sm:p-8"
+        >
+          {passwordError && (
+            <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {passwordError}
+            </p>
+          )}
+          {passwordSuccess && (
+            <p role="status" className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+              {passwordSuccess}
+            </p>
+          )}
+
+          {user.hasPassword !== false && (
+            <div className="space-y-2">
+              <label htmlFor="current-password" className="block text-xs font-bold uppercase tracking-wider text-[#8ea0b4]">
+                Mật khẩu hiện tại
+              </label>
+              <input
+                id="current-password"
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-[#27374b] bg-[#090d11] px-4 py-3 text-sm text-white outline-none transition focus:border-[#0df580]"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="new-password" className="block text-xs font-bold uppercase tracking-wider text-[#8ea0b4]">
+                Mật khẩu mới
+              </label>
+              <input
+                id="new-password"
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Ít nhất 6 ký tự"
+                className="w-full rounded-xl border border-[#27374b] bg-[#090d11] px-4 py-3 text-sm text-white outline-none transition focus:border-[#0df580]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="confirm-new-password" className="block text-xs font-bold uppercase tracking-wider text-[#8ea0b4]">
+                Xác nhận mật khẩu mới
+              </label>
+              <input
+                id="confirm-new-password"
+                type="password"
+                required
+                minLength={6}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu mới"
+                className="w-full rounded-xl border border-[#27374b] bg-[#090d11] px-4 py-3 text-sm text-white outline-none transition focus:border-[#0df580]"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end border-t border-[#1b2533] pt-5">
+            <button
+              type="submit"
+              disabled={changingPassword || !newPassword || !confirmNewPassword}
+              className="rounded-full bg-[#162230] hover:bg-[#0df580] text-white hover:text-[#080c10] border border-[#27374b] hover:border-[#0df580] px-6 py-3 text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              {changingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
             </button>
           </div>
         </form>

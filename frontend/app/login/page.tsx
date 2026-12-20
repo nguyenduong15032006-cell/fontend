@@ -4,11 +4,14 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import { SparklesIcon } from '@heroicons/react/24/solid';
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
+  const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,6 +37,7 @@ export default function LoginPage() {
       }
 
       login(data.token, data.user);
+      showToast('Đăng nhập thành công!', 'success');
       router.push('/');
     } catch (err: any) {
       setError(err.message);
@@ -80,9 +84,17 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-              Mật khẩu
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                Mật khẩu
+              </label>
+              <Link
+                href="/quen-mat-khau"
+                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:underline transition"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
             <input
               type="password"
               required
@@ -101,6 +113,14 @@ export default function LoginPage() {
             {loading ? 'Đang xác thực...' : 'Đăng Nhập'}
           </button>
         </form>
+
+        {/* Google OAuth */}
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-800" />
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Hoặc</span>
+          <div className="h-px flex-1 bg-slate-800" />
+        </div>
+        <GoogleAuthButton text="signin_with" onError={(msg) => setError(msg)} />
 
         {/* Demo credentials hint */}
         <div className="mt-6 p-3 bg-slate-800/40 rounded-xl border border-slate-700/50 text-[11px] text-slate-400 space-y-1">

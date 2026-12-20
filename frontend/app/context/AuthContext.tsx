@@ -12,6 +12,8 @@ export interface User {
   favorites?: string[];
   isPremium?: boolean;
   premiumExpiresAt?: string;
+  hasPassword?: boolean;
+  authProvider?: string;
 }
 
 interface AuthContextType {
@@ -65,6 +67,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             role: profile.role,
             isPremium: Boolean(profile.isPremium || profile.role === 'vip'),
             premiumExpiresAt: profile.premiumExpiresAt,
+            hasPassword: profile.hasPassword !== false,
+            authProvider: profile.authProvider || 'local',
             avatar: profile.avatar,
             favorites: profile.favorites?.map((f: any) => typeof f === 'object' ? f._id : f) || []
           };

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import {
   PlusIcon,
   TrashIcon,
@@ -12,6 +13,7 @@ import {
 
 export default function AdminGenresPage() {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const [genres, setGenres] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -86,11 +88,11 @@ export default function AdminGenresPage() {
       } else {
         setGenres((current) => [...current, data].sort((a, b) => a.name.localeCompare(b.name, 'vi')));
       }
-      alert(editingGenreId ? 'Cập nhật thể loại thành công!' : 'Tạo thể loại thành công!');
+      showToast(editingGenreId ? 'Cập nhật thể loại thành công!' : 'Tạo thể loại thành công!', 'success');
       setIsModalOpen(false);
       resetForm();
     } catch (err: any) {
-      alert(err.message);
+      showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
     }

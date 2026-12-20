@@ -174,7 +174,7 @@ const getFeaturedSongs = async (req, res) => {
 // Tạo bài hát mới (Hỗ trợ upload audio & ảnh bìa)
 const createSong = async (req, res) => {
   try {
-    const { title, artist, genre, album, duration, lyrics, audioUrl, coverImage } = req.body;
+    const { title, artist, genre, album, duration, lyrics, audioUrl, coverImage, highQualityUrl, isVipOnly } = req.body;
 
     if (!title) {
       return res.status(400).json({ message: 'Tên bài hát là bắt buộc' });
@@ -212,6 +212,8 @@ const createSong = async (req, res) => {
       audioUrl: finalAudioUrl,
       youtubeId,
       coverImage: finalCoverImage || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=80',
+      highQualityUrl: highQualityUrl || '',
+      isVipOnly: isVipOnly === 'true' || isVipOnly === true,
       duration: Number(duration) || 200,
       playCount: 0,
       status: 'published'
@@ -221,12 +223,23 @@ const createSong = async (req, res) => {
 
     // Lưu lời bài hát nếu có
     if (lyrics) {
+      const parsedLines = [];
+      String(lyrics).split('\n').map(l => l.trim()).filter(Boolean).forEach((line) => {
+        const match = line.match(/^\[(\d{2}):(\d{2}(?:\.\d+)?)\](.*)$/);
+        if (match) {
+          parsedLines.push({
+            time: parseInt(match[1], 10) * 60 + parseFloat(match[2]),
+            text: match[3].trim()
+          });
+        }
+      });
       await lyricsModel.create({
         _id: `lyrics_${Date.now()}`,
         songId: savedSong._id,
         language: 'vi',
-        synced: false,
-        content: lyrics
+        synced: parsedLines.length > 0,
+        content: lyrics,
+        lines: parsedLines
       });
     }
 
@@ -243,7 +256,7 @@ const createSong = async (req, res) => {
 // Cập nhật bài hát
 const updateSong = async (req, res) => {
   try {
-    const { title, artist, genre, album, duration, lyrics, status } = req.body;
+    const { title, artist, genre, album, duration, lyrics, status, highQualityUrl, isVipOnly } = req.body;
     const updateData = {};
 
     if (title) {
@@ -255,6 +268,8 @@ const updateSong = async (req, res) => {
     if (album !== undefined) updateData.albumId = album || null;
     if (duration !== undefined) updateData.duration = Number(duration);
     if (status) updateData.status = status;
+    if (highQualityUrl !== undefined) updateData.highQualityUrl = highQualityUrl;
+    if (isVipOnly !== undefined) updateData.isVipOnly = isVipOnly === 'true' || isVipOnly === true;
     if (req.body.audioUrl !== undefined) {
       const youtubeId = getYouTubeId(req.body.audioUrl);
       updateData.audioUrl = youtubeId ? '' : req.body.audioUrl.trim();

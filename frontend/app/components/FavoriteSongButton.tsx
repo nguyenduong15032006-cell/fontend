@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { HeartIcon as HeartOutlineIcon } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartFilledIcon } from '@heroicons/react/24/solid';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 
 interface FavoriteSong {
   _id: string;
@@ -32,6 +33,7 @@ const FavoriteSongButton: React.FC<FavoriteSongButtonProps> = ({
   onFavoriteChange
 }) => {
   const { user, token, updateFavorites } = useAuth();
+  const { showToast } = useToast();
   const [isFavorite, setIsFavorite] = useState(Boolean(user?.favorites?.includes(song._id)));
   const [isLoading, setIsLoading] = useState(false);
 
@@ -44,7 +46,7 @@ const FavoriteSongButton: React.FC<FavoriteSongButtonProps> = ({
     event.stopPropagation();
 
     if (!token) {
-      alert('Vui lòng đăng nhập để lưu bài hát yêu thích');
+      showToast('Vui lòng đăng nhập để lưu bài hát yêu thích!', 'info');
       return;
     }
     if (isLoading) return;
@@ -104,6 +106,10 @@ const FavoriteSongButton: React.FC<FavoriteSongButtonProps> = ({
 
       setIsFavorite(nextFavoriteState);
       onFavoriteChange?.(nextFavoriteState);
+      showToast(
+        nextFavoriteState ? 'Đã thêm vào danh sách Nhạc yêu thích!' : 'Đã xóa khỏi Nhạc yêu thích',
+        nextFavoriteState ? 'success' : 'info'
+      );
       const currentFavorites = user?.favorites || [];
       updateFavorites(nextFavoriteState
         ? Array.from(new Set([...currentFavorites, song._id]))
@@ -119,7 +125,7 @@ const FavoriteSongButton: React.FC<FavoriteSongButtonProps> = ({
       }
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : 'Không thể cập nhật bài hát yêu thích');
+      showToast(error instanceof Error ? error.message : 'Không thể cập nhật bài hát yêu thích', 'error');
     } finally {
       setIsLoading(false);
     }

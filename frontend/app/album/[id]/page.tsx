@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useAudio } from '../../context/AudioContext';
+import { useToast } from '../../context/ToastContext';
 import {
   PlayIcon,
   PauseIcon,
@@ -37,7 +38,8 @@ const getArtistName = (artist: unknown): string => {
 export default function AlbumDetailPage() {
   const params = useParams();
   const id = params?.id as string;
-  const { playSong, currentSong, isPlaying, togglePlay } = useAudio();
+  const { playSong, currentSong, isPlaying, togglePlay, isShuffle, toggleShuffle } = useAudio();
+  const { showToast } = useToast();
 
   const [album, setAlbum] = useState<any>(null);
   const [songs, setSongs] = useState<any[]>([]);
@@ -136,6 +138,30 @@ export default function AlbumDetailPage() {
     }
   };
 
+  const handleShufflePlay = () => {
+    if (tracklist.length === 0) return;
+    if (!isShuffle) {
+      toggleShuffle();
+    }
+
+    if (tracklist.length === 1) {
+      playSong(tracklist[0], tracklist);
+      showToast(`Đang phát album "${currentAlbum.title}"`, 'success');
+      return;
+    }
+
+    const currentIndex = currentSong
+      ? tracklist.findIndex((song: any) => song._id === currentSong._id)
+      : -1;
+    let randomIndex = Math.floor(Math.random() * tracklist.length);
+    if (randomIndex === currentIndex) {
+      randomIndex = (randomIndex + 1) % tracklist.length;
+    }
+
+    playSong(tracklist[randomIndex], tracklist);
+    showToast(`Đang phát ngẫu nhiên album "${currentAlbum.title}"`, 'success');
+  };
+
   return (
     <div className="space-y-7 sm:space-y-9 animate-in fade-in duration-500">
       <section className="relative isolate overflow-hidden rounded-[2rem] border border-white/[0.08] bg-[#101720] shadow-2xl">
@@ -207,9 +233,15 @@ export default function AlbumDetailPage() {
               </button>
               <button
                 type="button"
-                title="Phát ngẫu nhiên"
+                onClick={handleShufflePlay}
+                title={isShuffle ? 'Phát ngẫu nhiên album (Đang bật)' : 'Phát ngẫu nhiên album'}
                 aria-label="Phát ngẫu nhiên"
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-[#0df580]/40 hover:bg-[#0df580]/10 hover:text-[#0df580]"
+                aria-pressed={isShuffle}
+                className={`flex h-11 w-11 items-center justify-center rounded-full border transition cursor-pointer ${
+                  isShuffle
+                    ? 'border-[#0df580]/50 bg-[#0df580]/15 text-[#0df580] shadow-md shadow-[#0df580]/15'
+                    : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-[#0df580]/40 hover:bg-[#0df580]/10 hover:text-[#0df580]'
+                }`}
               >
                 <ArrowsRightLeftIcon className="h-5 w-5" />
               </button>
